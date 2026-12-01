@@ -90,15 +90,21 @@ void Footer::rebuild() {
         const lv_color_t fg = highlighted ? lv_color_black() : lv_color_white();
 
         if (item.badge != nullptr) {
-            // Fixed width (not LV_SIZE_CONTENT) so every badge is
-            // pixel-identical regardless of its glyph's advance width.
+            // Content-sized, not a fixed width: badges name real keys now
+            // ("B", "Esc", "Enter", ...), which vary a lot more in length
+            // than the old fictional "F1"-"F4" this was originally sized
+            // for -- a fixed box wide enough for "Enter" starved the
+            // label text next to a 1-char badge like "B" (see git history:
+            // "Home" rendered as "Hom"). A small horizontal pad keeps each
+            // badge from looking cramped against its border.
             lv_obj_t* keyBox = lv_obj_create(seg);
-            lv_obj_set_size(keyBox, 15, 13);
+            lv_obj_set_size(keyBox, LV_SIZE_CONTENT, 13);
             lv_obj_set_style_bg_opa(keyBox, LV_OPA_TRANSP, 0);
             lv_obj_set_style_border_width(keyBox, 1, 0);
             lv_obj_set_style_border_color(keyBox, fg, 0);
             lv_obj_set_style_radius(keyBox, 2, 0);
-            lv_obj_set_style_pad_all(keyBox, 0, 0);
+            lv_obj_set_style_pad_hor(keyBox, 2, 0);
+            lv_obj_set_style_pad_ver(keyBox, 0, 0);
             lv_obj_clear_flag(keyBox, LV_OBJ_FLAG_SCROLLABLE);
 
             lv_obj_t* keyLabel = lv_label_create(keyBox);

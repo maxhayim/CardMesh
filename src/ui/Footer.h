@@ -8,10 +8,13 @@ namespace cardmesh::ui {
 
 constexpr int kFooterItemCount = 5;
 
-// One segment of the footer bar. `badge` is a 1-2 char key label (e.g.
-// "F1") -- this hardware has no physical function-key row (see
-// EvdevKeyboard.h), so it's a visual hint only, not a real scancode.
-// `icon` is an LVGL symbol glyph, or nullptr to show no icon (not every
+// One segment of the footer bar. `badge` is a short key label (e.g. "B",
+// "Enter") that MUST name a real key EvdevKeyboard actually binds for the
+// action in `label` -- this hardware has no physical function-key row
+// (see EvdevKeyboard.h), so a badge like "F1" names a key the user can
+// never press (see LoraMessagesScreen.cpp's history: it shipped with
+// "F1"-"F4" badges, reported as "don't seem to work" because those keys
+// don't exist). `icon` is an LVGL symbol glyph, or nullptr to show no icon (not every
 // action has a built-in glyph that fits). `label` is a short action name.
 // An item with label == nullptr renders as an empty, unlabeled segment --
 // used when a screen genuinely has fewer than kFooterItemCount real

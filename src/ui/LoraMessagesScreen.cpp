@@ -24,25 +24,36 @@ namespace {
 
 // Browsing: the screen's real bindings are Back('B'), channel cycle
 // (Z/C -- PanLeft/PanRight, see ui_main.cpp), and StartCompose(Enter).
-// There's no 5th real action on this screen today, so that slot is left
-// blank rather than inventing one -- see Footer.h on why fake items aren't
-// used to fill out the row.
+// Badges name those actual keys, not "F1"-"F4" -- this hardware has no
+// function-key row at all (see EvdevKeyboard.h), so those labels named a
+// key a user could never press (GitHub issue: F1-F4 "don't seem to
+// work"). There's no 5th real action on this screen today, so that slot
+// is left blank rather than inventing one -- see Footer.h on why fake
+// items aren't used to fill out the row.
+// "Enter" is long enough next to its label that adding an icon too
+// starts clipping the label text in the segment's fixed width (see
+// Footer.cpp) -- badge+label alone already says everything the icon
+// would have, so Write skips the icon. Home/Ch-/Ch+ keep theirs since
+// their 1-char badges leave room for it.
 constexpr std::array<FooterItem, kFooterItemCount> kBrowsingFooterItems = {{
-    {"F1", LV_SYMBOL_HOME, "Home"},
-    {"F2", LV_SYMBOL_LEFT, "Ch -"},
-    {"F3", LV_SYMBOL_RIGHT, "Ch +"},
-    {"F4", LV_SYMBOL_EDIT, "Write"},
+    {"B", LV_SYMBOL_HOME, "Home"},
+    {"Z", LV_SYMBOL_LEFT, "Ch -"},
+    {"C", LV_SYMBOL_RIGHT, "Ch +"},
+    {"Enter", nullptr, "Write"},
     {},
 }};
 
 // Composing: channel cycling is disabled while typing (Z/C are message
 // text, not shortcuts -- see EvdevKeyboard::pollText), so those slots go
-// blank instead of showing a binding that's temporarily inactive.
+// blank instead of showing a binding that's temporarily inactive. Cancel
+// is Esc (EvdevKeyboard::pollText's cancelPressed), not a fictional "F1".
+// Both badges here are long enough that, same as Write above, the icon
+// is dropped to leave room for the label text.
 constexpr std::array<FooterItem, kFooterItemCount> kComposingFooterItems = {{
-    {"F1", LV_SYMBOL_CLOSE, "Cancel"},
+    {"Esc", nullptr, "Cancel"},
     {},
     {},
-    {"F4", LV_SYMBOL_OK, "Send"},
+    {"Enter", nullptr, "Send"},
     {},
 }};
 
