@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-01
+
+### Fixed (0.3.6)
+
+- **Direct LoRa footer told users to press keys that don't exist.** The
+  CardputerZero keyboard has no function-key row at all (confirmed in
+  `src/ui/EvdevKeyboard.cpp`), but `LoraMessagesScreen`'s footer labeled
+  Home/Ch-/Ch+/Write and Cancel/Send as "F1"-"F4" -- keys a user could
+  never press. Reported via the CardMesh AppStore discussion: "in
+  meshtastic I can't change from medium fast the F1 F2 F3 and F4 don't
+  seem to work." The underlying actions (channel cycling, home/back,
+  compose, cancel) all worked correctly; only the labels were wrong.
+  Badges now name the real bound keys (`B`, `Z`, `C`, `Enter`, `Esc`).
+  `src/ui/Footer.cpp`'s badge box also switches from a fixed width
+  (sized for the old 2-char labels) to content-sized, since real key
+  names vary more in length than "F1"-"F4" did.
+
 ## [0.3.5] - 2026-11-24
 
 ### Added (0.3.5)
