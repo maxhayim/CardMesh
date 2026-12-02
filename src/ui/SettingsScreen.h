@@ -40,6 +40,7 @@ enum class SettingsField {
     MeshCoreNode,
     MeshCoreStatus,
     LoraRegion,
+    ModemPreset,
     Count,
 };
 

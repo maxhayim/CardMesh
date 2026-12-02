@@ -111,6 +111,7 @@ def main():
         "src/update/UpdateWorker.cpp",
         "src/mesh/Aes.cpp",
         "src/mesh/LoraRegions.cpp",
+        "src/mesh/ModemPresets.cpp",
         "src/mesh/Sha256.cpp",
         "src/mesh/MeshCoreCrypto.cpp",
         "src/mesh/MeshCorePacketCodec.cpp",

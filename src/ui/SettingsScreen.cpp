@@ -5,6 +5,7 @@
 
 #include "Theme.h"
 #include "mesh/LoraRegions.h"
+#include "mesh/ModemPresets.h"
 
 namespace cardmesh::ui {
 
@@ -35,6 +36,7 @@ constexpr FieldSpec kFieldSpecs[kSettingsFieldCount] = {
     {"Node #", SettingsFieldKind::Info, "MeshCore"},
     {"Status", SettingsFieldKind::Info, nullptr},
     {"Region", SettingsFieldKind::Cycle, "LoRa Region (Meshtastic + MeshCore)"},
+    {"Preset (Meshtastic only)", SettingsFieldKind::Cycle, nullptr},
 };
 
 std::string maskToken(const std::string& token) {
@@ -77,6 +79,8 @@ std::string valueText(const storage::AppSettings& settings, std::size_t index) {
             return formatNodeNum(settings.loraNodeNum);
         case SettingsField::LoraRegion:
             return cardmesh::mesh::loraRegionDisplayName(settings.loraRegion);
+        case SettingsField::ModemPreset:
+            return cardmesh::mesh::modemPresetDisplayName(settings.modemPreset);
         case SettingsField::Version:
         case SettingsField::UpdateStatus:
         case SettingsField::MeshtasticStatus:

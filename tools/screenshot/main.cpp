@@ -209,6 +209,54 @@ void renderMessagesComposing(lv_display_t* disp) {
     lv_refr_now(disp);
 }
 
+void renderMessagesChannels(lv_display_t* disp) {
+    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    cardmesh::ui::LoraMessagesModel model;
+    {
+        std::lock_guard<std::mutex> lock(model.mutex);
+        model.radioReady = true;
+        model.statusMessage = "LORA: READY";
+        model.messages = {
+            {"MediumFast", 0xa1b2c3d4, 0, "Anyone near Doral?", now - 600, false, -92.0f, 7.5f},
+            {"MediumFast", 0, 0, "Yeah, just passed Brickell", now - 120, true, 0, 0},
+            {"Kendall", 0x15dad68, 0, "Hello Cardputer", now - 9000, false, -80.0f, 5.0f},
+        };
+    }
+
+    cardmesh::ui::LoraMessagesScreen messages(model);
+    messages.setChannelName("MediumFast");
+    messages.setKnownChannelNames({"MediumFast", "Kendall", "Ops"});
+    messages.refresh();
+    messages.setViewMode(cardmesh::ui::LoraViewMode::Channels);
+    messages.refresh();
+    lv_screen_load(messages.screenObj());
+    lv_timer_handler();
+    lv_refr_now(disp);
+}
+
+void renderMessagesNodes(lv_display_t* disp) {
+    const auto now = static_cast<std::int64_t>(std::time(nullptr));
+    cardmesh::ui::LoraMessagesModel model;
+    {
+        std::lock_guard<std::mutex> lock(model.mutex);
+        model.radioReady = true;
+        model.statusMessage = "LORA: READY";
+        model.nodes = {
+            {0xa1b2c3d4, now - 30, -92.0f, 7.5f, true},
+            {0x15dad68, now - 420, -80.0f, 5.0f, false},
+            {0x64ecf571, now - 5400, -104.0f, 2.0f, false},
+        };
+    }
+
+    cardmesh::ui::LoraMessagesScreen messages(model);
+    messages.setChannelName("MediumFast");
+    messages.setViewMode(cardmesh::ui::LoraViewMode::Nodes);
+    messages.refresh();
+    lv_screen_load(messages.screenObj());
+    lv_timer_handler();
+    lv_refr_now(disp);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -239,6 +287,10 @@ int main(int argc, char** argv) {
         renderMessages(disp);
     } else if (scenario == "messages-composing") {
         renderMessagesComposing(disp);
+    } else if (scenario == "messages-channels") {
+        renderMessagesChannels(disp);
+    } else if (scenario == "messages-nodes") {
+        renderMessagesNodes(disp);
     } else {
         renderDashboard(scenario, disp);
     }

@@ -38,6 +38,8 @@ enum class GlobalKey {
     // since the real "exit to system Home" gesture is a multi-second hold
     // handled by the compositor/launcher itself, outside any app's control.
     ShowHomeHint,
+    ToggleNodesView,     // 'N' from Messages/MeshCore: toggle the Nodes overview (see LoraViewMode/MeshCoreViewMode)
+    ToggleChannelsView,  // 'L' from Messages: toggle the Channels overview (Meshtastic only, see LoraViewMode)
 };
 
 // Result of a pollText() call: the printable characters typed since the

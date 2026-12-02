@@ -5,6 +5,7 @@
 #include <string>
 
 #include "mesh/LoraRegions.h"
+#include "mesh/ModemPresets.h"
 
 namespace cardmesh::storage {
 
@@ -40,6 +41,19 @@ struct AppSettings {
     // US915, matching CardMesh's original hardcoded behavior before this
     // setting existed.
     cardmesh::mesh::LoraRegion loraRegion = cardmesh::mesh::LoraRegion::US;
+
+    // Which Meshtastic LoRa modem preset the direct-LoRa backend transmits
+    // with (see src/mesh/ModemPresets.h) -- determines the radio's
+    // bandwidth/spreading-factor/coding-rate and the Primary channel's
+    // default name/frequency slot, same as real Meshtastic. Defaults to
+    // LongFast, matching real Meshtastic firmware's own default and most
+    // public mesh networks; CardMesh originally hardcoded MediumFast to
+    // match the developer's own network specifically (see
+    // cardmesh_mesh_network_config memory) -- switch this in Settings if
+    // you're joining that network instead. MeshCore has no modem-preset
+    // concept and isn't affected by this setting (see MeshCoreWorker,
+    // which keeps its own fixed radio params).
+    cardmesh::mesh::ModemPreset modemPreset = cardmesh::mesh::ModemPreset::LongFast;
 
     // Which screen the app lands on after the boot splash: false (default)
     // is the Home icon grid (Meshtastic/MeshCore/MeshMonitor tiles), true

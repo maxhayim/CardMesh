@@ -8,6 +8,13 @@
 
 namespace cardmesh::ui {
 
+// Chat is the default; Nodes is a glanceable, read-only list of senders
+// heard directly (see MeshCoreMessagesScreen::setViewMode) -- there's no
+// Channels view here the way LoraMessagesScreen has one, since MeshCore
+// currently only ever knows "Public" (see KnownMeshCoreChannel), so a
+// channel overview would just be one row.
+enum class MeshCoreViewMode { Chat, Nodes };
+
 // View of direct MeshCore GRP_TXT traffic (see MeshCoreWorker). Composing
 // is driven externally (ui_main.cpp), same pattern as
 // LoraMessagesScreen/MeshMonitorMessagesScreen.
@@ -26,12 +33,18 @@ public:
     // currently selected for sending (see MeshCoreWorker::channelNames).
     void setChannelName(const std::string& name);
 
+    MeshCoreViewMode viewMode() const { return viewMode_; }
+    void setViewMode(MeshCoreViewMode mode);
+
 private:
     void build();
+    void refreshChat();
+    void refreshNodes();
 
     MeshCoreMessagesModel& model_;
 
     lv_obj_t* screen_ = nullptr;
+    lv_obj_t* titleLabel_ = nullptr;
     lv_obj_t* statusLabel_ = nullptr;
     lv_obj_t* channelLabel_ = nullptr;
     lv_obj_t* helpLabel_ = nullptr;
@@ -41,6 +54,9 @@ private:
     std::size_t lastRenderedCount_ = 0;
     std::string lastStatusMessage_;
     bool composing_ = false;
+
+    MeshCoreViewMode viewMode_ = MeshCoreViewMode::Chat;
+    std::string lastRenderedNodesSignature_;
 };
 
 }  // namespace cardmesh::ui

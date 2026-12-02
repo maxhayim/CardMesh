@@ -40,9 +40,10 @@ public:
     bool isRunning() const { return running_; }
 
     // Replaces the set of channels this node will decrypt/decode traffic
-    // for and can send on. Always includes the public MediumFast/default-PSK
-    // channel in addition to whatever is passed here, so general mesh
-    // traffic is visible even with no real channel credentials configured.
+    // for and can send on. Always includes the configured modem preset's
+    // public default-PSK Primary channel in addition to whatever is passed
+    // here (see storage::AppSettings::modemPreset), so general mesh traffic
+    // is visible even with no real channel credentials configured.
     void setChannels(std::vector<mesh::KnownChannel> channels);
 
     // Queues an outgoing text message; sent from the worker thread on its
@@ -79,6 +80,8 @@ private:
     std::deque<OutgoingMessage> outgoingQueue_;
 
     std::map<std::uint32_t, MapNodeEntry> heardPositions_;  // worker-thread-only, not shared directly
+    std::map<std::uint32_t, LoraNodeEntry> heardNodes_;  // worker-thread-only; published to messages_.nodes
+    void publishNodesSnapshot();
 
     LoraMessagesModel& messages_;
     MapModel& mapModel_;

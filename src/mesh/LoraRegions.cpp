@@ -16,25 +16,29 @@ std::uint32_t djb2(const char* str) {
     return hash;
 }
 
-// MediumFast (the actual preset this app always uses, per the user --
-// NOT the more commonly-cited LongFast default) Primary channel frequency,
-// in MHz, for a region spanning [freqStartMhz, freqEndMhz):
-// freqStart + bw/2 + (djb2("MediumFast") % numFreqSlots) * bw, with
-// bw = 0.25 MHz (MediumFast's 250kHz bandwidth, same as LongFast -- only
-// the hashed name, and so the resulting slot, differs) and
-// numFreqSlots = round((freqEnd - freqStart) / bw), clamped to at least 1
-// for a region narrower than one slot. Matches
-// RadioInterface::applyModemConfig()'s default (non-override) case for
-// any region, not just US915.
-float loraMediumFastPrimaryFrequencyMhz(float freqStartMhz, float freqEndMhz) {
-    constexpr float kBwMhz = 0.25f;
+// A modem preset's Primary channel frequency, in MHz, for a region spanning
+// [freqStartMhz, freqEndMhz): freqStart + bw/2 + (djb2(presetName) %
+// numFreqSlots) * bw, with numFreqSlots = round((freqEnd - freqStart) / bw),
+// clamped to at least 1 for a region narrower than one slot. Matches
+// RadioInterface::applyModemConfig()'s default (non-override) case for any
+// region, not just US915.
+float loraPresetPrimaryFrequencyMhz(float freqStartMhz, float freqEndMhz, const char* presetName, float bandwidthMhz) {
     std::uint32_t numFreqSlots =
-        static_cast<std::uint32_t>((freqEndMhz - freqStartMhz) / kBwMhz + 0.5f);
+        static_cast<std::uint32_t>((freqEndMhz - freqStartMhz) / bandwidthMhz + 0.5f);
     if (numFreqSlots == 0) {
-        numFreqSlots = 1;  // a region narrower than one 250kHz slot still gets slot 0
+        numFreqSlots = 1;  // a region narrower than one bandwidth-wide slot still gets slot 0
     }
-    const std::uint32_t slot = djb2("MediumFast") % numFreqSlots;
-    return freqStartMhz + (kBwMhz / 2.0f) + static_cast<float>(slot) * kBwMhz;
+    const std::uint32_t slot = djb2(presetName) % numFreqSlots;
+    return freqStartMhz + (bandwidthMhz / 2.0f) + static_cast<float>(slot) * bandwidthMhz;
+}
+
+// MediumFast (the preset CardMesh originally always used, per the user --
+// NOT the more commonly-cited LongFast default) specifically, for
+// loraRegionPrimaryFrequencyMhz()/MeshCore below -- MediumFast's bandwidth
+// is 250kHz, same as LongFast's, so only the hashed name (and so the
+// resulting slot) differs from other presets sharing that bandwidth.
+float loraMediumFastPrimaryFrequencyMhz(float freqStartMhz, float freqEndMhz) {
+    return loraPresetPrimaryFrequencyMhz(freqStartMhz, freqEndMhz, "MediumFast", 0.25f);
 }
 
 struct RegionSpec {
@@ -109,6 +113,11 @@ LoraRegion nextLoraRegion(LoraRegion region) {
 float loraRegionPrimaryFrequencyMhz(LoraRegion region) {
     const RegionSpec& spec = specFor(region);
     return loraMediumFastPrimaryFrequencyMhz(spec.freqStartMhz, spec.freqEndMhz);
+}
+
+float loraRegionPrimaryFrequencyMhzForPreset(LoraRegion region, const char* presetChannelName, float bandwidthKhz) {
+    const RegionSpec& spec = specFor(region);
+    return loraPresetPrimaryFrequencyMhz(spec.freqStartMhz, spec.freqEndMhz, presetChannelName, bandwidthKhz / 1000.0f);
 }
 
 }  // namespace cardmesh::mesh

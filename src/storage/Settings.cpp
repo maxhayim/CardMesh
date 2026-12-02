@@ -42,6 +42,8 @@ std::optional<AppSettings> Settings::load(const std::string& path) {
             json.value("homeScreenIsDashboard", AppSettings().homeScreenIsDashboard);
         settings.loraRegion =
             cardmesh::mesh::loraRegionFromConfigName(json.value("loraRegion", std::string()));
+        settings.modemPreset =
+            cardmesh::mesh::modemPresetFromConfigName(json.value("modemPreset", std::string()));
         return settings;
     } catch (const nlohmann::json::exception&) {
         return std::nullopt;
@@ -68,6 +70,7 @@ bool Settings::save(const AppSettings& settings, const std::string& path) {
     json["loraNodeNum"] = settings.loraNodeNum;
     json["homeScreenIsDashboard"] = settings.homeScreenIsDashboard;
     json["loraRegion"] = cardmesh::mesh::loraRegionConfigName(settings.loraRegion);
+    json["modemPreset"] = cardmesh::mesh::modemPresetConfigName(settings.modemPreset);
 
     std::ofstream file(path, std::ios::trunc);
     if (!file.is_open()) {

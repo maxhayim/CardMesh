@@ -43,6 +43,7 @@
 #include "mesh/ChannelKey.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshPacketCodec.h"
+#include "mesh/ModemPresets.h"
 
 namespace {
 
@@ -171,12 +172,13 @@ int main() {
     cardmesh::ui::NetworkWorker worker(*settings, model, mapModel, relayMessagesModel);
     // Feeds MeshMonitor's own channel list (and each channel's base64 PSK,
     // where exposed) into MeshtasticWorker so direct-LoRa decoding isn't
-    // limited to the public MediumFast/default-PSK channel. A channel with
-    // no usable key (resolveChannelKey returns empty) is skipped. The
-    // Primary channel's stored name is often empty -- MeshMonitor convention
-    // mirrors real Meshtastic firmware here -- so it's substituted with
-    // "MediumFast", this network's actual preset (see MeshtasticCrypto.h).
-    worker.onChannelsUpdated = [&meshtasticWorker](const std::vector<cardmesh::models::Channel>& channels) {
+    // limited to the configured modem preset's public default-PSK channel.
+    // A channel with no usable key (resolveChannelKey returns empty) is
+    // skipped. The Primary channel's stored name is often empty --
+    // MeshMonitor convention mirrors real Meshtastic firmware here -- so
+    // it's substituted with the configured modem preset's name (see
+    // storage::AppSettings::modemPreset, MeshtasticCrypto.h).
+    worker.onChannelsUpdated = [&meshtasticWorker, &mutableSettings](const std::vector<cardmesh::models::Channel>& channels) {
         std::vector<cardmesh::mesh::KnownChannel> known;
         for (const auto& channel : channels) {
             auto key = cardmesh::mesh::resolveChannelKey(channel.psk);
@@ -184,7 +186,8 @@ int main() {
                 continue;
             }
             cardmesh::mesh::KnownChannel entry;
-            entry.name = channel.name.empty() ? "MediumFast" : channel.name;
+            entry.name = channel.name.empty() ? cardmesh::mesh::modemPresetConfigName(mutableSettings.modemPreset)
+                                               : channel.name;
             entry.key = std::move(key);
             known.push_back(std::move(entry));
         }
@@ -256,7 +259,7 @@ int main() {
     // MeshMonitor-relayed sends use NetworkWorker's own primary-channel
     // detection instead (see NetworkWorker::pollOnce), so RelayMessages has
     // no channel picker.
-    std::string selectedMeshtasticChannel = "MediumFast";
+    std::string selectedMeshtasticChannel = cardmesh::mesh::modemPresetConfigName(mutableSettings.modemPreset);
     std::string selectedMeshCoreChannel = "Public";
 
     auto cycleChannel = [](std::vector<std::string> names, const std::string& current, int direction) {
@@ -281,6 +284,7 @@ int main() {
             meshtasticWorker.start();
         }
         messages.setChannelName(selectedMeshtasticChannel);
+        messages.setViewMode(cardmesh::ui::LoraViewMode::Chat);
         setActive(ActiveScreen::Messages);
         lv_screen_load(messages.screenObj());
         std::fprintf(stderr, "[nav %6lldms t=%s] enterMeshtastic() return\n", logMs(), threadTag().c_str());
@@ -294,6 +298,7 @@ int main() {
             meshCoreWorker.start();
         }
         meshCoreMessages.setChannelName(selectedMeshCoreChannel);
+        meshCoreMessages.setViewMode(cardmesh::ui::MeshCoreViewMode::Chat);
         setActive(ActiveScreen::MeshCore);
         lv_screen_load(meshCoreMessages.screenObj());
         std::fprintf(stderr, "[nav %6lldms t=%s] enterMeshCore() return\n", logMs(), threadTag().c_str());
@@ -540,6 +545,8 @@ int main() {
                     } else if (kind == cardmesh::ui::SettingsFieldKind::Cycle) {
                         if (field == cardmesh::ui::SettingsField::LoraRegion) {
                             mutableSettings.loraRegion = cardmesh::mesh::nextLoraRegion(mutableSettings.loraRegion);
+                        } else if (field == cardmesh::ui::SettingsField::ModemPreset) {
+                            mutableSettings.modemPreset = cardmesh::mesh::nextModemPreset(mutableSettings.modemPreset);
                         }
                         cardmesh::storage::Settings::save(mutableSettings);
                         settingsScreen.renderValues(mutableSettings);
@@ -554,8 +561,11 @@ int main() {
                         settingsScreen.setEditing(true);
                         settingsScreen.setEditingText(composeBuffer);
                     }
-                } else if (active == ActiveScreen::Messages || active == ActiveScreen::RelayMessages ||
-                    active == ActiveScreen::MeshCore) {
+                } else if ((active == ActiveScreen::Messages &&
+                            messages.viewMode() == cardmesh::ui::LoraViewMode::Chat) ||
+                           active == ActiveScreen::RelayMessages ||
+                           (active == ActiveScreen::MeshCore &&
+                            meshCoreMessages.viewMode() == cardmesh::ui::MeshCoreViewMode::Chat)) {
                     composing = true;
                     composeBuffer.clear();
                     if (active == ActiveScreen::Messages) {
@@ -610,10 +620,11 @@ int main() {
                     map.panLeft();
                 } else if (active == ActiveScreen::Home) {
                     home.moveLeft();
-                } else if (active == ActiveScreen::Messages) {
+                } else if (active == ActiveScreen::Messages && messages.viewMode() == cardmesh::ui::LoraViewMode::Chat) {
                     selectedMeshtasticChannel = cycleChannel(meshtasticWorker.channelNames(), selectedMeshtasticChannel, -1);
                     messages.setChannelName(selectedMeshtasticChannel);
-                } else if (active == ActiveScreen::MeshCore) {
+                } else if (active == ActiveScreen::MeshCore &&
+                           meshCoreMessages.viewMode() == cardmesh::ui::MeshCoreViewMode::Chat) {
                     selectedMeshCoreChannel = cycleChannel(meshCoreWorker.channelNames(), selectedMeshCoreChannel, -1);
                     meshCoreMessages.setChannelName(selectedMeshCoreChannel);
                 }
@@ -623,10 +634,11 @@ int main() {
                     map.panRight();
                 } else if (active == ActiveScreen::Home) {
                     home.moveRight();
-                } else if (active == ActiveScreen::Messages) {
+                } else if (active == ActiveScreen::Messages && messages.viewMode() == cardmesh::ui::LoraViewMode::Chat) {
                     selectedMeshtasticChannel = cycleChannel(meshtasticWorker.channelNames(), selectedMeshtasticChannel, 1);
                     messages.setChannelName(selectedMeshtasticChannel);
-                } else if (active == ActiveScreen::MeshCore) {
+                } else if (active == ActiveScreen::MeshCore &&
+                           meshCoreMessages.viewMode() == cardmesh::ui::MeshCoreViewMode::Chat) {
                     selectedMeshCoreChannel = cycleChannel(meshCoreWorker.channelNames(), selectedMeshCoreChannel, 1);
                     meshCoreMessages.setChannelName(selectedMeshCoreChannel);
                 }
@@ -671,6 +683,29 @@ int main() {
             case cardmesh::ui::GlobalKey::ShowHomeHint:
                 lv_obj_clear_flag(homeHintToast, LV_OBJ_FLAG_HIDDEN);
                 homeHintHideAt = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                break;
+            case cardmesh::ui::GlobalKey::ToggleNodesView:
+                if (active == ActiveScreen::Messages) {
+                    messages.setViewMode(messages.viewMode() == cardmesh::ui::LoraViewMode::Nodes
+                                             ? cardmesh::ui::LoraViewMode::Chat
+                                             : cardmesh::ui::LoraViewMode::Nodes);
+                } else if (active == ActiveScreen::MeshCore) {
+                    meshCoreMessages.setViewMode(meshCoreMessages.viewMode() == cardmesh::ui::MeshCoreViewMode::Nodes
+                                                      ? cardmesh::ui::MeshCoreViewMode::Chat
+                                                      : cardmesh::ui::MeshCoreViewMode::Nodes);
+                }
+                break;
+            case cardmesh::ui::GlobalKey::ToggleChannelsView:
+                // Meshtastic only -- MeshCore has no Channels view (see
+                // MeshCoreViewMode's comment on why one row isn't worth it).
+                if (active == ActiveScreen::Messages) {
+                    if (messages.viewMode() == cardmesh::ui::LoraViewMode::Channels) {
+                        messages.setViewMode(cardmesh::ui::LoraViewMode::Chat);
+                    } else {
+                        messages.setKnownChannelNames(meshtasticWorker.channelNames());
+                        messages.setViewMode(cardmesh::ui::LoraViewMode::Channels);
+                    }
+                }
                 break;
             case cardmesh::ui::GlobalKey::None:
                 break;

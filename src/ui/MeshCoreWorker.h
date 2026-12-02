@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -75,6 +76,9 @@ private:
 
     storage::AppSettings& settings_;
     MeshCoreMessagesModel& messages_;
+
+    std::map<std::string, MeshCoreNodeEntry> heardSenders_;  // worker-thread-only; published to messages_.nodes
+    void publishNodesSnapshot();
 };
 
 }  // namespace cardmesh::ui

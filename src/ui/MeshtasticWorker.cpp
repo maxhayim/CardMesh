@@ -1,5 +1,6 @@
 #include "MeshtasticWorker.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -10,6 +11,7 @@
 #include "mesh/ChannelKey.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshtasticCrypto.h"
+#include "mesh/ModemPresets.h"
 #include "storage/Settings.h"
 
 namespace cardmesh::ui {
@@ -62,12 +64,13 @@ std::uint32_t generateNodeNum() {
     return id;
 }
 
-// This network's actual primary channel (per the user, not the more
-// commonly-cited LongFast default): MediumFast preset, same public
-// default PSK convention.
-KnownChannel makePrimaryChannel() {
+// The Primary channel for whichever modem preset is configured (see
+// storage::AppSettings::modemPreset) -- named after the preset itself,
+// same as real Meshtastic's own default channel naming convention, with
+// the same public default PSK.
+KnownChannel makePrimaryChannel(cardmesh::mesh::ModemPreset preset) {
     KnownChannel channel;
-    channel.name = "MediumFast";
+    channel.name = cardmesh::mesh::modemPresetConfigName(preset);
     channel.key = cardmesh::mesh::expandDefaultPsk(1);
     return channel;
 }
@@ -76,7 +79,7 @@ KnownChannel makePrimaryChannel() {
 
 MeshtasticWorker::MeshtasticWorker(storage::AppSettings& settings, LoraMessagesModel& messages, MapModel& mapModel)
     : settings_(settings), messages_(messages), mapModel_(mapModel) {
-    channels_.push_back(makePrimaryChannel());
+    channels_.push_back(makePrimaryChannel(settings_.modemPreset));
 }
 
 MeshtasticWorker::~MeshtasticWorker() { stop(); }
@@ -122,7 +125,7 @@ void MeshtasticWorker::stop() {
 void MeshtasticWorker::setChannels(std::vector<KnownChannel> channels) {
     std::lock_guard<std::mutex> lock(channelsMutex_);
     channels_ = std::move(channels);
-    channels_.push_back(makePrimaryChannel());
+    channels_.push_back(makePrimaryChannel(settings_.modemPreset));
 }
 
 bool MeshtasticWorker::sendText(const std::string& channelName, const std::string& text) {
@@ -159,11 +162,13 @@ const KnownChannel* MeshtasticWorker::findChannel(const std::string& name, const
 void MeshtasticWorker::run() {
     using namespace std::chrono_literals;
 
+    const cardmesh::mesh::ModemPreset preset = settings_.modemPreset;
     cardmesh::lora::RadioParams params;
-    params.frequencyMhz = cardmesh::mesh::loraRegionPrimaryFrequencyMhz(settings_.loraRegion);
-    params.bandwidthKhz = 250.0f;   // MEDIUM_FAST preset
-    params.spreadingFactor = 9;     // MEDIUM_FAST preset
-    params.codingRate = 5;          // MEDIUM_FAST preset (4/5)
+    params.bandwidthKhz = cardmesh::mesh::modemPresetBandwidthKhz(preset);
+    params.spreadingFactor = cardmesh::mesh::modemPresetSpreadingFactor(preset);
+    params.codingRate = cardmesh::mesh::modemPresetCodingRate(preset);
+    params.frequencyMhz = cardmesh::mesh::loraRegionPrimaryFrequencyMhzForPreset(
+        settings_.loraRegion, cardmesh::mesh::modemPresetConfigName(preset), params.bandwidthKhz);
     params.syncWord = 0x2b;         // Meshtastic's public sync word (RadioLibInterface.h)
     params.outputPowerDbm = 20;     // conservative default; US915 allows up to 30
     params.preambleSymbols = 8;     // non-wideLora default (preambleLengthDefault)
@@ -256,9 +261,34 @@ void MeshtasticWorker::pollIncoming() {
     handleDecodedPacket(decoded, rssi, snr);
 }
 
+void MeshtasticWorker::publishNodesSnapshot() {
+    std::vector<LoraNodeEntry> current;
+    current.reserve(heardNodes_.size());
+    for (const auto& [nodeId, entry] : heardNodes_) {
+        current.push_back(entry);
+    }
+    std::sort(current.begin(), current.end(),
+              [](const LoraNodeEntry& a, const LoraNodeEntry& b) { return a.lastHeardAt > b.lastHeardAt; });
+
+    std::lock_guard<std::mutex> lock(messages_.mutex);
+    messages_.nodes = std::move(current);
+}
+
 void MeshtasticWorker::handleDecodedPacket(const DecodedPacket& decoded, float rssi, float snr) {
     constexpr std::uint32_t kTextMessageApp = 1;
     constexpr std::uint32_t kPositionApp = 3;
+
+    // Every decoded packet, regardless of portnum, proves this node is
+    // reachable right now -- tracked here rather than only in the Position
+    // branch below so a node that only ever sends text still shows up in
+    // the Nodes view.
+    {
+        LoraNodeEntry& node = heardNodes_[decoded.header.from];
+        node.nodeId = decoded.header.from;
+        node.lastHeardAt = static_cast<std::int64_t>(std::time(nullptr));
+        node.rssi = rssi;
+        node.snr = snr;
+    }
 
     if (decoded.data.portnum == kTextMessageApp) {
         LoraMessageEntry entry;
@@ -286,6 +316,7 @@ void MeshtasticWorker::handleDecodedPacket(const DecodedPacket& decoded, float r
             entry.latitude = position.latitude;
             entry.longitude = position.longitude;
             heardPositions_[decoded.header.from] = entry;
+            heardNodes_[decoded.header.from].hasPosition = true;
 
             std::vector<MapNodeEntry> current;
             current.reserve(heardPositions_.size());
@@ -295,6 +326,8 @@ void MeshtasticWorker::handleDecodedPacket(const DecodedPacket& decoded, float r
             mapModel_.replaceSourceNodes(MapNodeSource::DirectLora, std::move(current));
         }
     }
+
+    publishNodesSnapshot();
 }
 
 }  // namespace cardmesh::ui

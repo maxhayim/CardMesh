@@ -53,6 +53,8 @@ def main():
         os.path.join(REPO_ROOT, "src", "api", "HttpClient.cpp"),
         os.path.join(REPO_ROOT, "src", "map", "TileCache.cpp"),
         os.path.join(REPO_ROOT, "src", "map", "TileFetcher.cpp"),
+        os.path.join(REPO_ROOT, "src", "mesh", "LoraRegions.cpp"),
+        os.path.join(REPO_ROOT, "src", "mesh", "ModemPresets.cpp"),
     ]
     lvgl_sources = sorted(
         glob.glob(os.path.join(REPO_ROOT, "third_party", "lvgl", "src", "**", "*.c"), recursive=True)

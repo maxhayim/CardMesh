@@ -15,6 +15,7 @@ add_library(cardmesh_core STATIC
     src/api/MeshMonitorClient.cpp
     src/hardware/HardwareStatus.cpp
     src/mesh/LoraRegions.cpp
+    src/mesh/ModemPresets.cpp
     src/storage/Settings.cpp
     src/storage/Database.cpp
     src/update/UpdateChecker.cpp

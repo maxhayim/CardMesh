@@ -71,9 +71,17 @@ LoraRegion nextLoraRegion(LoraRegion region);
 
 // This region's Primary channel frequency in MHz, computed the same way
 // real Meshtastic firmware computes it for the MediumFast preset (see
-// loraMediumFastPrimaryFrequencyMhz) -- used for both the direct Meshtastic
-// and direct MeshCore backends, since MeshCore has no region table of its
-// own to compute a different value from.
+// loraMediumFastPrimaryFrequencyMhz) -- used by the direct MeshCore backend,
+// since MeshCore has no modem-preset concept of its own (see
+// MeshCoreWorker, which keeps its own fixed radio params) and no region
+// table of its own to compute a different value from.
 float loraRegionPrimaryFrequencyMhz(LoraRegion region);
+
+// Same Primary-channel frequency-slot formula as loraRegionPrimaryFrequencyMhz
+// above, generalized to any Meshtastic modem preset's channel name and
+// bandwidth instead of always hashing "MediumFast" -- used by
+// MeshtasticWorker now that the modem preset is user-selectable (see
+// src/mesh/ModemPresets.h and storage::AppSettings::modemPreset).
+float loraRegionPrimaryFrequencyMhzForPreset(LoraRegion region, const char* presetChannelName, float bandwidthKhz);
 
 }  // namespace cardmesh::mesh

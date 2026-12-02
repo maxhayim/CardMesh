@@ -18,6 +18,20 @@ struct LoraMessageEntry {
     float snr = 0.0f;
 };
 
+// One node this worker has directly heard a packet from (any portnum, not
+// just Position) -- for the Nodes view. There's no NodeInfo (portnum 4)
+// decoding yet, so there's no friendly long/short name here, just the
+// numeric ID every packet already carries; `hasPosition` tracks whether a
+// Position packet has also been seen from this node, for MapModel cross-
+// reference, without duplicating lat/lon here too.
+struct LoraNodeEntry {
+    std::uint32_t nodeId = 0;
+    std::int64_t lastHeardAt = 0;
+    float rssi = 0.0f;
+    float snr = 0.0f;
+    bool hasPosition = false;
+};
+
 // Shared state written by MeshtasticWorker (background thread) and read by
 // the UI thread. Kept separate from MeshMonitor's own message list (see
 // DashboardModel) -- messages seen directly over the LoRa hat are a
@@ -29,6 +43,12 @@ struct LoraMessagesModel {
     bool radioReady = false;
     std::string statusMessage = "LORA: STARTING";
     std::vector<LoraMessageEntry> messages;
+
+    // Every node heard from directly, newest-first (see MeshtasticWorker::
+    // handleDecodedPacket) -- for the Nodes view, separate from `messages`
+    // since a node can be "heard" via a packet that never produces a chat
+    // entry (e.g. Position).
+    std::vector<LoraNodeEntry> nodes;
 };
 
 }  // namespace cardmesh::ui

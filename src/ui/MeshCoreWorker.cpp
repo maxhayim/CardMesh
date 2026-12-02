@@ -264,8 +264,32 @@ void MeshCoreWorker::pollIncoming() {
     entry.rssi = rssi;
     entry.snr = snr;
 
+    {
+        MeshCoreNodeEntry& node = heardSenders_[entry.senderName];
+        node.senderName = entry.senderName;
+        node.lastHeardAt = entry.timestamp;
+        node.rssi = rssi;
+        node.snr = snr;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(messages_.mutex);
+        messages_.messages.push_back(entry);
+    }
+    publishNodesSnapshot();
+}
+
+void MeshCoreWorker::publishNodesSnapshot() {
+    std::vector<MeshCoreNodeEntry> current;
+    current.reserve(heardSenders_.size());
+    for (const auto& [senderName, entry] : heardSenders_) {
+        current.push_back(entry);
+    }
+    std::sort(current.begin(), current.end(),
+              [](const MeshCoreNodeEntry& a, const MeshCoreNodeEntry& b) { return a.lastHeardAt > b.lastHeardAt; });
+
     std::lock_guard<std::mutex> lock(messages_.mutex);
-    messages_.messages.push_back(std::move(entry));
+    messages_.nodes = std::move(current);
 }
 
 }  // namespace cardmesh::ui
