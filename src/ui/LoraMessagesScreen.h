@@ -61,11 +61,18 @@ private:
     void refreshChat();
     void refreshChannels();
     void refreshNodes();
+    // Recolors the Chat/Nodes/Chans tab strip so the active one reads in
+    // accent green and the others dim -- the only thing that needs to
+    // change on a view switch, since the labels themselves are static.
+    void updateTabHighlight();
 
     LoraMessagesModel& model_;
 
     lv_obj_t* screen_ = nullptr;
-    lv_obj_t* titleLabel_ = nullptr;
+    lv_obj_t* tabBar_ = nullptr;
+    lv_obj_t* tabChatLabel_ = nullptr;
+    lv_obj_t* tabNodesLabel_ = nullptr;
+    lv_obj_t* tabChannelsLabel_ = nullptr;
     lv_obj_t* statusLabel_ = nullptr;
     lv_obj_t* channelLabel_ = nullptr;
     lv_obj_t* list_ = nullptr;

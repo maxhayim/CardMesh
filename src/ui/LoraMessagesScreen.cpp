@@ -141,14 +141,39 @@ void LoraMessagesScreen::build() {
     lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
     lv_obj_set_style_pad_all(screen, 0, 0);
 
-    titleLabel_ = lv_label_create(screen);
-    lv_label_set_text(titleLabel_, "Direct LoRa");
-    lv_obj_set_style_text_color(titleLabel_, theme::accent(), 0);
-    lv_obj_align(titleLabel_, LV_ALIGN_TOP_LEFT, 8, 4);
+    // Tab strip (Chat | Nodes | Chans): competitor apps show sub-navigation
+    // as tabs within the radio screen rather than a single static title --
+    // these three views already existed as a Z/C-adjacent key toggle
+    // ('L'/'N', see ui_main.cpp), so this just makes that state visible
+    // instead of only discoverable via the footer badges. Not clickable
+    // (see Footer.h on this hardware having no pointer input); the active
+    // tab is just recolored on setViewMode().
+    tabBar_ = lv_obj_create(screen);
+    lv_obj_set_size(tabBar_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(tabBar_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(tabBar_, 0, 0);
+    lv_obj_set_style_pad_all(tabBar_, 0, 0);
+    lv_obj_set_style_pad_column(tabBar_, 10, 0);
+    lv_obj_set_flex_flow(tabBar_, LV_FLEX_FLOW_ROW);
+    lv_obj_align(tabBar_, LV_ALIGN_TOP_LEFT, 8, 4);
+
+    tabChatLabel_ = lv_label_create(tabBar_);
+    lv_label_set_text(tabChatLabel_, "Chat");
+    tabNodesLabel_ = lv_label_create(tabBar_);
+    lv_label_set_text(tabNodesLabel_, "Nodes");
+    tabChannelsLabel_ = lv_label_create(tabBar_);
+    lv_label_set_text(tabChannelsLabel_, "Chans");
+    updateTabHighlight();
 
     channelLabel_ = lv_label_create(screen);
     lv_label_set_text(channelLabel_, "Channel: --");
     lv_obj_set_style_text_color(channelLabel_, theme::dim(), 0);
+    // Fixed width + dot-truncation so a long preset/channel name (e.g.
+    // "Channel: LongModerate") can never grow into and collide with the
+    // tab strip on the left -- the two share this one top row.
+    lv_obj_set_size(channelLabel_, 140, 18);  // LONG_DOT needs a fixed height, not just width, to truncate instead of wrapping
+    lv_label_set_long_mode(channelLabel_, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(channelLabel_, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(channelLabel_, LV_ALIGN_TOP_RIGHT, -8, 4);
 
     theme::makeDivider(screen, 304, 8, 22);
@@ -213,20 +238,25 @@ void LoraMessagesScreen::setViewMode(LoraViewMode mode) {
             // start over from scratch, not from wherever lastRenderedCount_
             // had gotten to the last time Chat was showing.
             lastRenderedCount_ = 0;
-            lv_label_set_text(titleLabel_, "Direct LoRa");
             footer_->setItems(composing_ ? kComposingFooterItems : kBrowsingFooterItems);
             break;
         case LoraViewMode::Channels:
             lastRenderedChannelsSignature_.clear();  // force a render even if unchanged since last visit
-            lv_label_set_text(titleLabel_, "Channels");
             footer_->setItems(kChannelsFooterItems);
             break;
         case LoraViewMode::Nodes:
             lastRenderedNodesSignature_.clear();  // force a render even if unchanged since last visit
-            lv_label_set_text(titleLabel_, "Nodes");
             footer_->setItems(kNodesFooterItems);
             break;
     }
+    updateTabHighlight();
+}
+
+void LoraMessagesScreen::updateTabHighlight() {
+    lv_obj_set_style_text_color(tabChatLabel_, viewMode_ == LoraViewMode::Chat ? theme::accent() : theme::dim(), 0);
+    lv_obj_set_style_text_color(tabNodesLabel_, viewMode_ == LoraViewMode::Nodes ? theme::accent() : theme::dim(), 0);
+    lv_obj_set_style_text_color(tabChannelsLabel_, viewMode_ == LoraViewMode::Channels ? theme::accent() : theme::dim(),
+                                 0);
 }
 
 void LoraMessagesScreen::refresh() {

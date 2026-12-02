@@ -50,14 +50,29 @@ void MeshCoreMessagesScreen::build() {
     lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
     lv_obj_set_style_pad_all(screen, 4, 0);
 
-    titleLabel_ = lv_label_create(screen);
-    lv_label_set_text(titleLabel_, "MeshCore");
-    lv_obj_set_style_text_color(titleLabel_, theme::accent(), 0);
-    lv_obj_align(titleLabel_, LV_ALIGN_TOP_LEFT, 2, 2);
+    // See LoraMessagesScreen.cpp's identical tab-strip comment.
+    tabBar_ = lv_obj_create(screen);
+    lv_obj_set_size(tabBar_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(tabBar_, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(tabBar_, 0, 0);
+    lv_obj_set_style_pad_all(tabBar_, 0, 0);
+    lv_obj_set_style_pad_column(tabBar_, 10, 0);
+    lv_obj_set_flex_flow(tabBar_, LV_FLEX_FLOW_ROW);
+    lv_obj_align(tabBar_, LV_ALIGN_TOP_LEFT, 2, 2);
+
+    tabChatLabel_ = lv_label_create(tabBar_);
+    lv_label_set_text(tabChatLabel_, "Chat");
+    tabNodesLabel_ = lv_label_create(tabBar_);
+    lv_label_set_text(tabNodesLabel_, "Nodes");
+    updateTabHighlight();
 
     channelLabel_ = lv_label_create(screen);
     lv_label_set_text(channelLabel_, "Channel: --");
     lv_obj_set_style_text_color(channelLabel_, theme::dim(), 0);
+    // See LoraMessagesScreen.cpp's identical fixed-width/dot-truncation comment.
+    lv_obj_set_size(channelLabel_, 140, 18);  // LONG_DOT needs a fixed height, not just width, to truncate instead of wrapping
+    lv_label_set_long_mode(channelLabel_, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(channelLabel_, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(channelLabel_, LV_ALIGN_TOP_RIGHT, -2, 2);
 
     theme::makeDivider(screen, 312, 2, 20);
@@ -122,14 +137,19 @@ void MeshCoreMessagesScreen::setViewMode(MeshCoreViewMode mode) {
         // start over from scratch, not from wherever lastRenderedCount_
         // had gotten to the last time Chat was showing.
         lastRenderedCount_ = 0;
-        lv_label_set_text(titleLabel_, "MeshCore");
         lv_label_set_text(helpLabel_, composing_ ? "[Enter] send  [Esc] cancel"
                                                   : "[Enter] compose  [Z/C] channel  [N]odes  [B]ack");
     } else {
         lastRenderedNodesSignature_.clear();  // force a render even if unchanged since last visit
-        lv_label_set_text(titleLabel_, "Nodes");
         lv_label_set_text(helpLabel_, "[N] chat  [B]ack");
     }
+    updateTabHighlight();
+}
+
+void MeshCoreMessagesScreen::updateTabHighlight() {
+    lv_obj_set_style_text_color(tabChatLabel_, viewMode_ == MeshCoreViewMode::Chat ? theme::accent() : theme::dim(), 0);
+    lv_obj_set_style_text_color(tabNodesLabel_, viewMode_ == MeshCoreViewMode::Nodes ? theme::accent() : theme::dim(),
+                                 0);
 }
 
 void MeshCoreMessagesScreen::refresh() {

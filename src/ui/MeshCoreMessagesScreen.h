@@ -40,11 +40,16 @@ private:
     void build();
     void refreshChat();
     void refreshNodes();
+    // See LoraMessagesScreen::updateTabHighlight -- same idea, two tabs
+    // instead of three (MeshCore has no Channels view, see MeshCoreViewMode).
+    void updateTabHighlight();
 
     MeshCoreMessagesModel& model_;
 
     lv_obj_t* screen_ = nullptr;
-    lv_obj_t* titleLabel_ = nullptr;
+    lv_obj_t* tabBar_ = nullptr;
+    lv_obj_t* tabChatLabel_ = nullptr;
+    lv_obj_t* tabNodesLabel_ = nullptr;
     lv_obj_t* statusLabel_ = nullptr;
     lv_obj_t* channelLabel_ = nullptr;
     lv_obj_t* helpLabel_ = nullptr;

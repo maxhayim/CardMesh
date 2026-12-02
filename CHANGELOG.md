@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-02
+
+### Added (0.3.8)
+
+- **Tabbed in-screen navigation** for direct Meshtastic (Chat | Nodes |
+  Chans) and MeshCore (Chat | Nodes): the existing 'L'/'N' view toggles
+  now render as a visible tab strip with the active view highlighted in
+  accent green, instead of only being discoverable via the footer's key
+  badges. Purely presentational -- no new bindings, and still not a
+  picker (this hardware has no pointer/focus input, see Footer.h).
+  Addresses the top item in the competitor-feature backlog.
+- The "Channel: X" label on both screens is now fixed-width with
+  dot-truncation (`LV_LABEL_LONG_DOT`), so a long preset or custom
+  channel name can't grow into and overlap the new tab strip.
+
 ## [0.3.7] - 2026-12-01
 
 ### Added (0.3.7)
