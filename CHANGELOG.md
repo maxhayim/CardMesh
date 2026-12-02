@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-01
+
+### Added (0.3.7)
+
+- **Nodes view** for both direct Meshtastic and MeshCore (`N` key): a
+  read-only list of every node/sender heard directly, with last-heard
+  time and RSSI.
+- **Channels view** for direct Meshtastic (`L` key): a read-only
+  per-channel overview showing each known channel's last message and how
+  long ago it arrived. MeshCore doesn't get this view -- it currently
+  only supports one hardcoded channel, so an overview would be one row.
+  Neither view is a picker; switching the active send channel is still
+  only done via the existing Z/C cycle in Chat view.
+
+### Fixed (0.3.7)
+
+- **Direct Meshtastic's modem preset was hardcoded to MediumFast with no
+  user control at all** -- channel name, PSK, and the literal radio
+  params (bandwidth/spreading-factor/coding-rate) were all fixed, which
+  matched the developer's own test network but meant anyone on a
+  different network (i.e. almost everyone, since MediumFast isn't real
+  Meshtastic's own default) couldn't use direct-LoRa at all. Reported via
+  GitHub Discussion #69: "I still can't change the channels[,] default to
+  longfast would also help." Added a full modem-preset table
+  (`src/mesh/ModemPresets.h`, values verified against meshtastic/firmware's
+  `MeshRadio.h::modemPresetToParams()`) and a Settings row to change it.
+  **New installs now default to LongFast** (real Meshtastic's own
+  default) instead of MediumFast.
+
 ## [0.3.6] - 2026-12-01
 
 ### Fixed (0.3.6)
