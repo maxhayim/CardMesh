@@ -88,6 +88,7 @@ def main():
         "src/api/HttpClient.cpp",
         "src/api/MeshMonitorClient.cpp",
         "src/storage/Settings.cpp",
+        "src/storage/SettingsCli.cpp",
         "src/storage/Database.cpp",
         "src/map/TileCache.cpp",
         "src/map/TileFetcher.cpp",

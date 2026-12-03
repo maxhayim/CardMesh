@@ -10,6 +10,10 @@ add_executable(test_settings test_settings.cpp)
 target_link_libraries(test_settings PRIVATE cardmesh_core)
 add_test(NAME settings COMMAND test_settings)
 
+add_executable(test_settings_cli test_settings_cli.cpp)
+target_link_libraries(test_settings_cli PRIVATE cardmesh_core)
+add_test(NAME settings_cli COMMAND test_settings_cli)
+
 add_executable(test_database test_database.cpp)
 target_link_libraries(test_database PRIVATE cardmesh_core)
 add_test(NAME database COMMAND test_database)

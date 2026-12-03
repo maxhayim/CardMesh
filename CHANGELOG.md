@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-03
+
+### Added (0.3.9)
+
+- **CLI/remote settings editing**: `cardmesh --set <key>=<value>`,
+  `--get <key>`, and `--list` (`src/storage/SettingsCli.h/.cpp`) -- a
+  terminal/SSH alternative to the on-device Settings screen. Keys match
+  the JSON field names already used in `~/.config/cardmesh/config.json`.
+  Runs before the framebuffer/input device are opened, so it works over a
+  plain headless SSH session. Rejects unknown keys and values that don't
+  parse for their field's type (e.g. a typo'd modem preset name, or a
+  non-integer port) with a clear error instead of silently falling back
+  to a default. Raised by the user after asking whether settings could be
+  changed remotely instead of walking the on-device Settings screen.
+
 ## [0.3.8] - 2026-12-02
 
 ### Added (0.3.8)

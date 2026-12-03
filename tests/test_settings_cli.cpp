@@ -1,0 +1,63 @@
+#include "TestRunner.h"
+#include "storage/SettingsCli.h"
+
+using cardmesh::storage::AppSettings;
+using cardmesh::storage::settingsCliGet;
+using cardmesh::storage::settingsCliKeys;
+using cardmesh::storage::settingsCliSet;
+
+CARDMESH_TEST_MAIN_BEGIN()
+
+    AppSettings settings;
+    std::string error;
+
+    CARDMESH_CHECK(settingsCliSet(settings, "server", "mesh.example.com", error));
+    CARDMESH_CHECK(settings.server == "mesh.example.com");
+
+    CARDMESH_CHECK(settingsCliSet(settings, "port", "8443", error));
+    CARDMESH_CHECK(settings.port == 8443);
+
+    CARDMESH_CHECK(settingsCliSet(settings, "https", "false", error));
+    CARDMESH_CHECK(settings.https == false);
+    CARDMESH_CHECK(settingsCliGet(settings, "https") == "false");
+
+    CARDMESH_CHECK(settingsCliSet(settings, "loraNodeNum", "4242", error));
+    CARDMESH_CHECK(settings.loraNodeNum == 4242u);
+
+    CARDMESH_CHECK(settingsCliSet(settings, "modemPreset", "MediumFast", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "modemPreset") == "MediumFast");
+
+    CARDMESH_CHECK(settingsCliSet(settings, "loraRegion", "EU_868", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "loraRegion") == "EU_868");
+
+    // Unknown key: rejected, settings left unchanged, error message set.
+    error.clear();
+    AppSettings before = settings;
+    CARDMESH_CHECK(!settingsCliSet(settings, "notARealKey", "x", error));
+    CARDMESH_CHECK(!error.empty());
+    CARDMESH_CHECK(settings.server == before.server);
+
+    // Bad value for a known key: rejected, not silently coerced.
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "port", "not-a-number", error));
+    CARDMESH_CHECK(!error.empty());
+    CARDMESH_CHECK(settings.port == 8443);  // unchanged
+
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "modemPreset", "MediumFastish", error));
+    CARDMESH_CHECK(!error.empty());
+    CARDMESH_CHECK(settingsCliGet(settings, "modemPreset") == "MediumFast");  // unchanged
+
+    CARDMESH_CHECK(!settingsCliGet(settings, "notARealKey").has_value());
+
+    // Every key settingsCliKeys() lists round-trips through get/set.
+    for (const std::string& key : settingsCliKeys()) {
+        const auto value = settingsCliGet(settings, key);
+        CARDMESH_CHECK(value.has_value());
+        if (value.has_value()) {
+            std::string roundTripError;
+            CARDMESH_CHECK(settingsCliSet(settings, key, *value, roundTripError));
+        }
+    }
+
+CARDMESH_TEST_MAIN_END()

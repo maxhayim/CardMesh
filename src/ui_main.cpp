@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "Version.h"
 #include "map/TileFetcher.h"
 #include "storage/Settings.h"
+#include "storage/SettingsCli.h"
 #include "ui/BootScreen.h"
 #include "ui/DashboardModel.h"
 #include "ui/DashboardScreen.h"
@@ -93,9 +95,74 @@ const char* activeScreenName(ActiveScreen screen) {
     return "?";
 }
 
+// Handles `cardmesh --set/--get/--list` (see SettingsCli.h) as a terminal/
+// SSH alternative to the on-device Settings screen -- requested after a
+// user asked whether settings could be changed remotely instead of walking
+// the physical keyboard through the Settings UI. Returns the process exit
+// code if `argv` named one of these flags, or std::nullopt for anything
+// else (including no args at all), so main() knows to fall through to the
+// normal LVGL launch unchanged. Runs before lv_init()/the framebuffer and
+// input device are opened, so it works over a plain SSH session with no
+// display attached.
+std::optional<int> runSettingsCli(int argc, char** argv, cardmesh::storage::AppSettings& settings) {
+    if (argc < 2) {
+        return std::nullopt;
+    }
+    const std::string arg1 = argv[1];
+
+    if (arg1 == "--list") {
+        for (const auto& key : cardmesh::storage::settingsCliKeys()) {
+            std::cout << key << "=" << *cardmesh::storage::settingsCliGet(settings, key) << "\n";
+        }
+        return EXIT_SUCCESS;
+    }
+
+    if (arg1 == "--get") {
+        if (argc < 3) {
+            std::cerr << "Usage: cardmesh --get <key>\n";
+            return EXIT_FAILURE;
+        }
+        const auto value = cardmesh::storage::settingsCliGet(settings, argv[2]);
+        if (!value.has_value()) {
+            std::cerr << "Unknown setting \"" << argv[2] << "\"\n";
+            return EXIT_FAILURE;
+        }
+        std::cout << *value << "\n";
+        return EXIT_SUCCESS;
+    }
+
+    if (arg1 == "--set") {
+        if (argc < 3) {
+            std::cerr << "Usage: cardmesh --set <key>=<value>\n";
+            return EXIT_FAILURE;
+        }
+        const std::string arg = argv[2];
+        const auto eq = arg.find('=');
+        if (eq == std::string::npos) {
+            std::cerr << "Usage: cardmesh --set <key>=<value>\n";
+            return EXIT_FAILURE;
+        }
+        const std::string key = arg.substr(0, eq);
+        const std::string value = arg.substr(eq + 1);
+        std::string error;
+        if (!cardmesh::storage::settingsCliSet(settings, key, value, error)) {
+            std::cerr << error << "\n";
+            return EXIT_FAILURE;
+        }
+        if (!cardmesh::storage::Settings::save(settings)) {
+            std::cerr << "Failed to save " << cardmesh::storage::Settings::defaultConfigPath() << "\n";
+            return EXIT_FAILURE;
+        }
+        std::cout << key << "=" << value << "\n";
+        return EXIT_SUCCESS;
+    }
+
+    return std::nullopt;  // unrecognized arg(s): fall through to the normal UI launch
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     auto settings = cardmesh::storage::Settings::load();
     if (!settings.has_value()) {
         // First run: no config file yet. Exiting here (the previous
@@ -113,6 +180,10 @@ int main() {
         // Settings screen to edit; failure to save isn't fatal here.
         settings = cardmesh::storage::AppSettings{};
         cardmesh::storage::Settings::save(*settings);
+    }
+
+    if (const auto exitCode = runSettingsCli(argc, argv, *settings)) {
+        return *exitCode;
     }
 
     lv_init();
