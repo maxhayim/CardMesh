@@ -22,6 +22,8 @@ CARDMESH_TEST_MAIN_BEGIN()
     settings.https = true;
     settings.apiToken = "secret-token";
     settings.preferredSource = "default";
+    settings.ownerShortName = "CP0M";
+    settings.ownerLongName = "Max's CardputerZero";
 
     CARDMESH_CHECK(Settings::save(settings, path));
 
@@ -36,6 +38,8 @@ CARDMESH_TEST_MAIN_BEGIN()
         CARDMESH_CHECK(loaded->port == settings.port);
         CARDMESH_CHECK(loaded->apiToken == settings.apiToken);
         CARDMESH_CHECK(loaded->preferredSource == settings.preferredSource);
+        CARDMESH_CHECK(loaded->ownerShortName == settings.ownerShortName);
+        CARDMESH_CHECK(loaded->ownerLongName == settings.ownerLongName);
     }
 
     std::filesystem::remove(path);

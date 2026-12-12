@@ -55,6 +55,17 @@ struct AppSettings {
     // which keeps its own fixed radio params).
     cardmesh::mesh::ModemPreset modemPreset = cardmesh::mesh::ModemPreset::LongFast;
 
+    // This node's human-readable identity on the mesh, shared by both direct
+    // backends since they're the same physical node (see loraNodeNum above).
+    // Empty means "not configured yet": Meshtastic falls back to a 4-hex-
+    // digit default derived from loraNodeNum (matching real Meshtastic's own
+    // unnamed-node convention) and MeshCore falls back to its original
+    // hardcoded "MCMX CP0M5" (see MeshCoreWorker). Meshtastic sends both
+    // fields in a NodeInfo broadcast (src/mesh/Protobuf.h's UserMessage);
+    // MeshCore only has one name slot, so it uses ownerLongName.
+    std::string ownerShortName;
+    std::string ownerLongName;
+
     // Which screen the app lands on after the boot splash: false (default)
     // is the Home icon grid (Meshtastic/MeshCore/MeshMonitor tiles), true
     // is the Dashboard directly, matching CardMesh's pre-Home-screen

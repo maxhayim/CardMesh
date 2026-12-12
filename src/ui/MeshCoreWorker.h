@@ -55,6 +55,7 @@ private:
     void run();
     void sendNext();
     void pollIncoming();
+    std::string deviceName() const;
 
     std::vector<mesh::KnownMeshCoreChannel> channelsSnapshot();
     const mesh::KnownMeshCoreChannel* findChannel(const std::string& name,

@@ -11,10 +11,17 @@ namespace cardmesh::storage {
 
 namespace {
 
-constexpr std::array<const char*, 11> kKeys = {
+constexpr std::array<const char*, 13> kKeys = {
     "server",          "port",         "https",      "token",     "preferredSource", "tileServerTemplate",
     "autoUpdateCheck", "loraNodeNum",  "homeScreenIsDashboard",    "loraRegion",      "modemPreset",
+    "ownerShortName",  "ownerLongName",
 };
+
+// Real Meshtastic's own User protobuf limits (mesh.proto's nanopb
+// max_size), so a name this device sends in a NodeInfo broadcast can't
+// overflow a real Meshtastic client's fixed-size buffer on receipt.
+constexpr std::size_t kShortNameMaxLength = 4;
+constexpr std::size_t kLongNameMaxLength = 40;
 
 bool parseBool(const std::string& value, bool& out) {
     std::string lower = value;
@@ -105,6 +112,18 @@ bool settingsCliSet(AppSettings& settings, const std::string& key, const std::st
             return false;
         }
         settings.modemPreset = preset;
+    } else if (key == "ownerShortName") {
+        if (value.size() > kShortNameMaxLength) {
+            error = "ownerShortName must be at most " + std::to_string(kShortNameMaxLength) + " characters";
+            return false;
+        }
+        settings.ownerShortName = value;
+    } else if (key == "ownerLongName") {
+        if (value.size() > kLongNameMaxLength) {
+            error = "ownerLongName must be at most " + std::to_string(kLongNameMaxLength) + " characters";
+            return false;
+        }
+        settings.ownerLongName = value;
     } else {
         error = "unknown setting \"" + key + "\"";
         return false;
@@ -124,6 +143,8 @@ std::optional<std::string> settingsCliGet(const AppSettings& settings, const std
     if (key == "homeScreenIsDashboard") return boolToString(settings.homeScreenIsDashboard);
     if (key == "loraRegion") return std::string(cardmesh::mesh::loraRegionConfigName(settings.loraRegion));
     if (key == "modemPreset") return std::string(cardmesh::mesh::modemPresetConfigName(settings.modemPreset));
+    if (key == "ownerShortName") return settings.ownerShortName;
+    if (key == "ownerLongName") return settings.ownerLongName;
     return std::nullopt;
 }
 

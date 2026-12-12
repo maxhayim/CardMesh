@@ -155,6 +155,8 @@ void renderSettings(lv_display_t* disp) {
     settings.apiToken = "sample-token";
     settings.tileServerTemplate = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
     settings.loraNodeNum = 0xA1B2C3D4;
+    settings.ownerShortName = "CP0M";
+    settings.ownerLongName = "Max's CardputerZero";
 
     cardmesh::ui::SettingsScreen settingsScreen;
     settingsScreen.setVersionText("0.3.2");

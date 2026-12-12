@@ -31,6 +31,11 @@ enum class SettingsField {
     Https,
     Token,
     TileServer,
+    // Owner name, shared by both direct backends (see
+    // storage::AppSettings::ownerShortName/ownerLongName) since they're the
+    // same physical node, same reasoning as loraNodeNum below.
+    OwnerShortName,
+    OwnerLongName,
     // Meshtastic / MeshCore: both share CardMesh's single direct-LoRa node
     // identity (settings.loraNodeNum) since they time-share one physical
     // radio -- see MeshtasticWorker.h -- so the same node number shows in

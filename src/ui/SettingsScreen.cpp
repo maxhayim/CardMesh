@@ -31,6 +31,8 @@ constexpr FieldSpec kFieldSpecs[kSettingsFieldCount] = {
     {"HTTPS", SettingsFieldKind::Toggle, nullptr},
     {"Token", SettingsFieldKind::MaskedText, nullptr},
     {"Tile server", SettingsFieldKind::Text, nullptr},
+    {"Short name", SettingsFieldKind::Text, "Identity (Meshtastic + MeshCore)"},
+    {"Long name", SettingsFieldKind::Text, nullptr},
     {"Node #", SettingsFieldKind::Info, "Meshtastic"},
     {"Status", SettingsFieldKind::Info, nullptr},
     {"Node #", SettingsFieldKind::Info, "MeshCore"},
@@ -70,6 +72,10 @@ std::string valueText(const storage::AppSettings& settings, std::size_t index) {
             return maskToken(settings.apiToken);
         case SettingsField::TileServer:
             return settings.tileServerTemplate;
+        case SettingsField::OwnerShortName:
+            return settings.ownerShortName;
+        case SettingsField::OwnerLongName:
+            return settings.ownerLongName;
         case SettingsField::AutoUpdate:
             return settings.autoUpdateCheck ? "ON" : "OFF";
         case SettingsField::HomeIsDashboard:

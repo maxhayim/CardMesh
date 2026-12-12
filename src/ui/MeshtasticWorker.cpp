@@ -12,6 +12,7 @@
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshtasticCrypto.h"
 #include "mesh/ModemPresets.h"
+#include "mesh/Protobuf.h"
 #include "storage/Settings.h"
 
 namespace cardmesh::ui {
@@ -74,6 +75,16 @@ KnownChannel makePrimaryChannel(cardmesh::mesh::ModemPreset preset) {
     channel.key = cardmesh::mesh::expandDefaultPsk(1);
     return channel;
 }
+
+// Real Meshtastic's own convention for a node with no owner short name set:
+// the last 4 hex digits of its node number (NodeDB::installDefaultDeviceState).
+std::string defaultShortName(std::uint32_t nodeNum) {
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "%04x", nodeNum & 0xFFFFu);
+    return buf;
+}
+
+constexpr std::uint32_t kNodeInfoApp = 4;
 
 }  // namespace
 
@@ -189,6 +200,13 @@ void MeshtasticWorker::run() {
     }
     radio_.startReceive();
 
+    // Broadcast NodeInfo right away (real Meshtastic sends owner info on
+    // boot) and then periodically, so this node's name propagates to
+    // anyone listening without waiting -- `lastNodeInfo` starts far enough
+    // in the past that the first run() iteration sends immediately.
+    constexpr auto kNodeInfoInterval = 15min;
+    auto lastNodeInfo = std::chrono::steady_clock::now() - kNodeInfoInterval;
+
     while (running_) {
         bool sentSomething = false;
         {
@@ -197,6 +215,11 @@ void MeshtasticWorker::run() {
         }
         if (sentSomething) {
             sendNext();
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastNodeInfo >= kNodeInfoInterval) {
+            sendNodeInfo();
+            lastNodeInfo = now;
         }
         pollIncoming();
         std::this_thread::sleep_for(100ms);
@@ -243,6 +266,34 @@ void MeshtasticWorker::sendNext() {
         std::lock_guard<std::mutex> lock(messages_.mutex);
         messages_.messages.push_back(std::move(entry));
     }
+}
+
+void MeshtasticWorker::sendNodeInfo() {
+    const auto channels = channelsSnapshot();
+    if (channels.empty()) {
+        return;
+    }
+    // makePrimaryChannel() is always appended last, by both the constructor
+    // and setChannels() -- channels.back() is therefore always the Primary
+    // channel for the configured modem preset, same as real Meshtastic only
+    // ever sending NodeInfo on its Primary channel.
+    const KnownChannel& channel = channels.back();
+
+    char idBuf[12];
+    std::snprintf(idBuf, sizeof(idBuf), "!%08x", settings_.loraNodeNum);
+
+    cardmesh::mesh::pb::UserMessage user;
+    user.id = idBuf;
+    user.longName = settings_.ownerLongName.empty() ? "MTMX CP0M5" : settings_.ownerLongName;
+    user.shortName = settings_.ownerShortName.empty() ? defaultShortName(settings_.loraNodeNum) : settings_.ownerShortName;
+    const std::vector<std::uint8_t> payload = cardmesh::mesh::pb::encodeUser(user);
+
+    const std::uint32_t packetId = randomU32();
+    auto frame = cardmesh::mesh::encodePacket(settings_.loraNodeNum, PacketHeader::kBroadcast, packetId, channel,
+                                              kNodeInfoApp, payload.data(), payload.size());
+
+    radio_.send(frame.data(), frame.size());
+    radio_.startReceive();
 }
 
 void MeshtasticWorker::pollIncoming() {

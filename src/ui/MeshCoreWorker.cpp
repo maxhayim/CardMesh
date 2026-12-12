@@ -36,11 +36,6 @@ std::string threadTag() {
     return oss.str();
 }
 
-// This device's MeshCore display name, matching the project's planned
-// device-naming convention (Meshtastic device: "MTMX CP0M5", MeshCore
-// device: "MCMX CP0M5").
-constexpr const char* kDeviceName = "MCMX CP0M5";
-
 KnownMeshCoreChannel makePublicChannel() {
     KnownMeshCoreChannel channel;
     channel.name = "Public";
@@ -139,6 +134,15 @@ const KnownMeshCoreChannel* MeshCoreWorker::findChannel(const std::string& name,
     return nullptr;
 }
 
+// This device's MeshCore display name: user-configurable (settings.
+// ownerLongName, shared with Meshtastic's NodeInfo broadcast, see
+// MeshtasticWorker::sendNodeInfo) with a fallback to the project's original
+// hardcoded default, matching its planned device-naming convention
+// (Meshtastic device: "MTMX CP0M5", MeshCore device: "MCMX CP0M5").
+std::string MeshCoreWorker::deviceName() const {
+    return settings_.ownerLongName.empty() ? "MCMX CP0M5" : settings_.ownerLongName;
+}
+
 void MeshCoreWorker::run() {
     using namespace std::chrono_literals;
 
@@ -205,9 +209,10 @@ void MeshCoreWorker::sendNext() {
     }
 
     const std::string& text = outgoing.text;
+    const std::string name = deviceName();
     const auto timestamp = static_cast<std::uint32_t>(std::time(nullptr));
     const auto groupTextPayload =
-        cardmesh::mesh::encodeMeshCoreGroupText(channel->secret, kDeviceName, text, timestamp);
+        cardmesh::mesh::encodeMeshCoreGroupText(channel->secret, name, text, timestamp);
     const auto frame = cardmesh::mesh::encodeMeshCoreFloodPacket(cardmesh::mesh::kMeshCorePayloadTypeGrpTxt, groupTextPayload);
 
     const bool sent = radio_.send(frame.data(), frame.size());
@@ -215,7 +220,7 @@ void MeshCoreWorker::sendNext() {
 
     if (sent) {
         MeshCoreMessageEntry entry;
-        entry.senderName = kDeviceName;
+        entry.senderName = name;
         entry.text = text;
         entry.timestamp = static_cast<std::int64_t>(timestamp);
         entry.outgoing = true;

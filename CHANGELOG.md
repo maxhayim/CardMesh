@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.10] - 2026-12-12
+
+### Added (0.3.10)
+
+- **Owner name (shortName/longName), shared by direct Meshtastic and
+  MeshCore**: configurable via `cardmesh --set ownerShortName=<name>` /
+  `--set ownerLongName=<name>` (or the new on-device "Identity (Meshtastic
+  + MeshCore)" Settings section). Meshtastic now sends a real NodeInfo
+  (portnum 4) broadcast on boot and every 15 minutes
+  (`MeshtasticWorker::sendNodeInfo`, `pb::UserMessage`/`encodeUser` in
+  `src/mesh/Protobuf.h/.cpp`) instead of never announcing an owner name at
+  all; MeshCore's previously-hardcoded `"MCMX CP0M5"` sender name is now
+  configurable the same way (`MeshCoreWorker::deviceName()`). Both fall
+  back to their original hardcoded defaults when unset. Values are
+  validated against real Meshtastic's own User protobuf field limits
+  (short name <=4 chars, long name <=40) and rejected with a clear error
+  rather than silently truncated. Found while checking this device's own
+  node identity after the v0.3.9 upgrade -- other nodes saw it with no
+  name, only its hex ID.
+
 ## [0.3.9] - 2026-12-03
 
 ### Added (0.3.9)

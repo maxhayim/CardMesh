@@ -14,7 +14,7 @@ namespace cardmesh::storage {
 // Settings::save() writes (see Settings.cpp), not AppSettings' own member
 // names, so `--list`'s output can be pasted straight into the config file.
 // Deliberately a plain key/value interface, not a generic schema -- there
-// are only 11 fields, not enough to justify reflection/validation
+// are only 13 fields, not enough to justify reflection/validation
 // machinery a more "general" settings API would need.
 
 // Applies `value` to `settings`'s field named `key`, in place. Returns

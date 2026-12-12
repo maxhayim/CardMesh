@@ -58,6 +58,7 @@ public:
 private:
     void run();
     void sendNext();
+    void sendNodeInfo();
     void pollIncoming();
     void handleDecodedPacket(const mesh::DecodedPacket& decoded, float rssi, float snr);
 

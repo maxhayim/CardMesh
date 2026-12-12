@@ -30,6 +30,23 @@ CARDMESH_TEST_MAIN_BEGIN()
     CARDMESH_CHECK(settingsCliSet(settings, "loraRegion", "EU_868", error));
     CARDMESH_CHECK(settingsCliGet(settings, "loraRegion") == "EU_868");
 
+    CARDMESH_CHECK(settingsCliSet(settings, "ownerShortName", "CP0M", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "ownerShortName") == "CP0M");
+
+    CARDMESH_CHECK(settingsCliSet(settings, "ownerLongName", "Max's CardputerZero", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "ownerLongName") == "Max's CardputerZero");
+
+    // Too long for Meshtastic's own User protobuf field limits: rejected.
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "ownerShortName", "TOOLONG", error));
+    CARDMESH_CHECK(!error.empty());
+    CARDMESH_CHECK(settingsCliGet(settings, "ownerShortName") == "CP0M");  // unchanged
+
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "ownerLongName",
+                                    "this owner long name is far too long to fit", error));
+    CARDMESH_CHECK(!error.empty());
+
     // Unknown key: rejected, settings left unchanged, error message set.
     error.clear();
     AppSettings before = settings;

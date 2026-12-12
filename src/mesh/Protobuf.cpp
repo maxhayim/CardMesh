@@ -172,4 +172,18 @@ bool decodePosition(const std::uint8_t* data, std::size_t length, PositionMessag
     return true;
 }
 
+std::vector<std::uint8_t> encodeUser(const UserMessage& msg) {
+    std::vector<std::uint8_t> out;
+    if (!msg.id.empty()) {
+        appendBytesField(out, 1, reinterpret_cast<const std::uint8_t*>(msg.id.data()), msg.id.size());
+    }
+    if (!msg.longName.empty()) {
+        appendBytesField(out, 2, reinterpret_cast<const std::uint8_t*>(msg.longName.data()), msg.longName.size());
+    }
+    if (!msg.shortName.empty()) {
+        appendBytesField(out, 3, reinterpret_cast<const std::uint8_t*>(msg.shortName.data()), msg.shortName.size());
+    }
+    return out;
+}
+
 }  // namespace cardmesh::mesh::pb

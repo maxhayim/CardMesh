@@ -419,6 +419,12 @@ int main(int argc, char** argv) {
             case cardmesh::ui::SettingsField::TileServer:
                 mutableSettings.tileServerTemplate = value;
                 break;
+            case cardmesh::ui::SettingsField::OwnerShortName:
+                mutableSettings.ownerShortName = value;
+                break;
+            case cardmesh::ui::SettingsField::OwnerLongName:
+                mutableSettings.ownerLongName = value;
+                break;
             default:
                 break;  // Https/AutoUpdate/HomeIsDashboard are toggles, never reach here
         }
