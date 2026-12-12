@@ -24,6 +24,7 @@ CARDMESH_TEST_MAIN_BEGIN()
     settings.preferredSource = "default";
     settings.ownerShortName = "CP0M";
     settings.ownerLongName = "Max's CardputerZero";
+    settings.meshCoreDeviceName = "Max's MeshCore Node";
 
     CARDMESH_CHECK(Settings::save(settings, path));
 
@@ -40,6 +41,7 @@ CARDMESH_TEST_MAIN_BEGIN()
         CARDMESH_CHECK(loaded->preferredSource == settings.preferredSource);
         CARDMESH_CHECK(loaded->ownerShortName == settings.ownerShortName);
         CARDMESH_CHECK(loaded->ownerLongName == settings.ownerLongName);
+        CARDMESH_CHECK(loaded->meshCoreDeviceName == settings.meshCoreDeviceName);
     }
 
     std::filesystem::remove(path);

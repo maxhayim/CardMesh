@@ -11,10 +11,10 @@ namespace cardmesh::storage {
 
 namespace {
 
-constexpr std::array<const char*, 13> kKeys = {
+constexpr std::array<const char*, 14> kKeys = {
     "server",          "port",         "https",      "token",     "preferredSource", "tileServerTemplate",
     "autoUpdateCheck", "loraNodeNum",  "homeScreenIsDashboard",    "loraRegion",      "modemPreset",
-    "ownerShortName",  "ownerLongName",
+    "ownerShortName",  "ownerLongName", "meshCoreDeviceName",
 };
 
 // Real Meshtastic's own User protobuf limits (mesh.proto's nanopb
@@ -124,6 +124,17 @@ bool settingsCliSet(AppSettings& settings, const std::string& key, const std::st
             return false;
         }
         settings.ownerLongName = value;
+    } else if (key == "meshCoreDeviceName") {
+        // MeshCore's own protocol has no hard length limit on a group-text
+        // sender name (just zero-padded to a 16-byte boundary, see
+        // encodeMeshCoreGroupText) -- capped at the same length as
+        // ownerLongName anyway, so one very long name can't bloat every
+        // message this device sends.
+        if (value.size() > kLongNameMaxLength) {
+            error = "meshCoreDeviceName must be at most " + std::to_string(kLongNameMaxLength) + " characters";
+            return false;
+        }
+        settings.meshCoreDeviceName = value;
     } else {
         error = "unknown setting \"" + key + "\"";
         return false;
@@ -145,6 +156,7 @@ std::optional<std::string> settingsCliGet(const AppSettings& settings, const std
     if (key == "modemPreset") return std::string(cardmesh::mesh::modemPresetConfigName(settings.modemPreset));
     if (key == "ownerShortName") return settings.ownerShortName;
     if (key == "ownerLongName") return settings.ownerLongName;
+    if (key == "meshCoreDeviceName") return settings.meshCoreDeviceName;
     return std::nullopt;
 }
 

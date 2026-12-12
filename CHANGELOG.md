@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.11] - 2026-12-12
+
+### Changed (0.3.11)
+
+- **MeshCore now has its own separate device name**
+  (`settings.meshCoreDeviceName`, `cardmesh --set meshCoreDeviceName=<name>`)
+  instead of sharing v0.3.10's `ownerLongName` with Meshtastic's NodeInfo
+  broadcast. The two direct backends are independently nameable even
+  though they share one physical radio identity (`loraNodeNum`) -- asked
+  for immediately after v0.3.10 shipped, since a shared name didn't fit a
+  setup wanting distinct per-protocol names. Falls back to the original
+  hardcoded `"MCMX CP0M5"` when unset, same as before. The on-device
+  Settings screen's "Identity" section gained a third row, "Name
+  (MeshCore)", and the Meshtastic rows are now labeled "(Meshtastic)" to
+  make the split clear.
+
 ## [0.3.10] - 2026-12-12
 
 ### Added (0.3.10)

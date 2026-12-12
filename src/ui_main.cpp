@@ -425,6 +425,9 @@ int main(int argc, char** argv) {
             case cardmesh::ui::SettingsField::OwnerLongName:
                 mutableSettings.ownerLongName = value;
                 break;
+            case cardmesh::ui::SettingsField::MeshCoreDeviceName:
+                mutableSettings.meshCoreDeviceName = value;
+                break;
             default:
                 break;  // Https/AutoUpdate/HomeIsDashboard are toggles, never reach here
         }

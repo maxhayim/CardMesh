@@ -134,13 +134,14 @@ const KnownMeshCoreChannel* MeshCoreWorker::findChannel(const std::string& name,
     return nullptr;
 }
 
-// This device's MeshCore display name: user-configurable (settings.
-// ownerLongName, shared with Meshtastic's NodeInfo broadcast, see
-// MeshtasticWorker::sendNodeInfo) with a fallback to the project's original
-// hardcoded default, matching its planned device-naming convention
-// (Meshtastic device: "MTMX CP0M5", MeshCore device: "MCMX CP0M5").
+// This device's MeshCore display name: user-configurable
+// (settings.meshCoreDeviceName -- a separate setting from Meshtastic's
+// ownerShortName/ownerLongName, see Settings.h) with a fallback to the
+// project's original hardcoded default, matching its planned
+// device-naming convention (Meshtastic device: "MTMX CP0M5", MeshCore
+// device: "MCMX CP0M5").
 std::string MeshCoreWorker::deviceName() const {
-    return settings_.ownerLongName.empty() ? "MCMX CP0M5" : settings_.ownerLongName;
+    return settings_.meshCoreDeviceName.empty() ? "MCMX CP0M5" : settings_.meshCoreDeviceName;
 }
 
 void MeshCoreWorker::run() {

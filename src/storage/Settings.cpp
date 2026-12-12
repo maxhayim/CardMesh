@@ -46,6 +46,7 @@ std::optional<AppSettings> Settings::load(const std::string& path) {
             cardmesh::mesh::modemPresetFromConfigName(json.value("modemPreset", std::string()));
         settings.ownerShortName = json.value("ownerShortName", "");
         settings.ownerLongName = json.value("ownerLongName", "");
+        settings.meshCoreDeviceName = json.value("meshCoreDeviceName", "");
         return settings;
     } catch (const nlohmann::json::exception&) {
         return std::nullopt;
@@ -75,6 +76,7 @@ bool Settings::save(const AppSettings& settings, const std::string& path) {
     json["modemPreset"] = cardmesh::mesh::modemPresetConfigName(settings.modemPreset);
     json["ownerShortName"] = settings.ownerShortName;
     json["ownerLongName"] = settings.ownerLongName;
+    json["meshCoreDeviceName"] = settings.meshCoreDeviceName;
 
     std::ofstream file(path, std::ios::trunc);
     if (!file.is_open()) {

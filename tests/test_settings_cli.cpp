@@ -36,6 +36,9 @@ CARDMESH_TEST_MAIN_BEGIN()
     CARDMESH_CHECK(settingsCliSet(settings, "ownerLongName", "Max's CardputerZero", error));
     CARDMESH_CHECK(settingsCliGet(settings, "ownerLongName") == "Max's CardputerZero");
 
+    CARDMESH_CHECK(settingsCliSet(settings, "meshCoreDeviceName", "Max's MeshCore Node", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "meshCoreDeviceName") == "Max's MeshCore Node");
+
     // Too long for Meshtastic's own User protobuf field limits: rejected.
     error.clear();
     CARDMESH_CHECK(!settingsCliSet(settings, "ownerShortName", "TOOLONG", error));
@@ -45,6 +48,11 @@ CARDMESH_TEST_MAIN_BEGIN()
     error.clear();
     CARDMESH_CHECK(!settingsCliSet(settings, "ownerLongName",
                                     "this owner long name is far too long to fit", error));
+    CARDMESH_CHECK(!error.empty());
+
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "meshCoreDeviceName",
+                                    "this meshcore device name is far too long to fit", error));
     CARDMESH_CHECK(!error.empty());
 
     // Unknown key: rejected, settings left unchanged, error message set.
