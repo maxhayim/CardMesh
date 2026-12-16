@@ -179,12 +179,6 @@ GlobalKey EvdevKeyboard::poll() {
             case KEY_S:
                 result = GlobalKey::OpenSettings;
                 break;
-            case KEY_N:
-                result = GlobalKey::ToggleNodesView;
-                break;
-            case KEY_L:
-                result = GlobalKey::ToggleChannelsView;
-                break;
             default:
                 break;
         }

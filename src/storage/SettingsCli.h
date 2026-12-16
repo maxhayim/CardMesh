@@ -14,7 +14,7 @@ namespace cardmesh::storage {
 // Settings::save() writes (see Settings.cpp), not AppSettings' own member
 // names, so `--list`'s output can be pasted straight into the config file.
 // Deliberately a plain key/value interface, not a generic schema -- there
-// are only 14 fields, not enough to justify reflection/validation
+// are only 15 fields, not enough to justify reflection/validation
 // machinery a more "general" settings API would need.
 
 // Applies `value` to `settings`'s field named `key`, in place. Returns
@@ -27,7 +27,11 @@ namespace cardmesh::storage {
 bool settingsCliSet(AppSettings& settings, const std::string& key, const std::string& value, std::string& error);
 
 // Returns the current value of `key` in the same string form settingsCliSet
-// accepts, or std::nullopt for an unknown key.
+// accepts, or std::nullopt for an unknown key. One exception to the "plain
+// key/value" rule: "meshCorePublicKey" is also accepted here (hex-encoded,
+// derived on the fly from meshCoreIdentitySeedHex) even though it isn't a
+// real AppSettings field or listed in settingsCliKeys() -- settingsCliSet
+// rejects writing it directly, with an error pointing at the real field.
 std::optional<std::string> settingsCliGet(const AppSettings& settings, const std::string& key);
 
 // Every known key, in config-file order, for `--list`.

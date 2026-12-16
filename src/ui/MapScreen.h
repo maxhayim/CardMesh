@@ -5,7 +5,10 @@
 #include <string>
 #include <vector>
 
+#include "Footer.h"
 #include "MapModel.h"
+#include "PagedHeader.h"
+#include "StatusRow.h"
 #include "lvgl.h"
 #include "map/TileFetcher.h"
 
@@ -60,7 +63,16 @@ private:
     lv_obj_t* screen_ = nullptr;
     lv_obj_t* mapLayer_ = nullptr;    // holds tile image widgets, behind markers
     lv_obj_t* markerLayer_ = nullptr;  // holds marker dots, above tiles
-    lv_obj_t* hintLabel_ = nullptr;
+    // Dark semi-transparent backing behind statusRow_ -- without it, the
+    // shared StatusRow's plain white/accent text (no background of its
+    // own, see StatusRow.cpp) can get lost against light map tiles; same
+    // treatment the old hintLabel_ already used for the same reason.
+    lv_obj_t* statusBg_ = nullptr;
+    std::unique_ptr<StatusRow> statusRow_;
+    // Same dark-backing reasoning as statusBg_ above, but for pagedHeader_.
+    lv_obj_t* headerBg_ = nullptr;
+    std::unique_ptr<PagedHeader> pagedHeader_;
+    std::unique_ptr<Footer> footer_;
 
     std::array<TileSlot, 4> tileSlots_;
     std::vector<lv_obj_t*> markerObjs_;

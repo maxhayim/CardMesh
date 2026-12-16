@@ -6,6 +6,92 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.20] - 2026-12-16
+
+Catches up the changelog for everything built since 0.3.12 -- several
+versions bumped in dev without their own release.
+
+### Added (0.3.20)
+
+- **Meshtastic direct (1:1) messaging**: `MeshtasticWorker::sendDirectText`
+  addresses a packet to one node instead of broadcast, reusing the current
+  channel's own PSK (no new contact/key-exchange system, unlike MeshCore's
+  DMs). The Nodes view is now a real picker (F/X moves, Enter starts a DM to
+  the highlighted node); direct messages show inline in the normal chat log
+  tagged `(DM)`/`>> DM !xxxxxxxx:` rather than a separate thread.
+- **Hop limit as a real Setting** (`hopLimit`, Meshtastic tab): previously
+  hardcoded to 3 on every send.
+- **MeshCore now respects the LoRa region setting** instead of always using
+  the US/Canada preset, for the regions with a real documented MeshCore
+  preset (US, EU 433/868, Thailand, Brazil; Singapore923/Indonesia maps to
+  the Thailand preset as the nearest real match, not an official entry).
+  Every other region still falls back to US/Canada, unchanged from before --
+  not a guess at values that were never real. Fixes GitHub issue #6 for
+  real, correcting an earlier comment there that claimed this already
+  worked.
+- **Fixed/manual position broadcasting** (`fixedPositionEnabled`,
+  `fixedLatitude`, `fixedLongitude`): this hardware has no GPS, so this
+  mirrors real Meshtastic's "Fixed Position" mode -- a manually-entered
+  lat/lon broadcast on the same cadence as NodeInfo, off by default.
+- **Device telemetry send/receive on direct Meshtastic**: broadcasts this
+  device's own battery percentage (real reading, omitted if unavailable --
+  never fabricated) and process uptime every 30 minutes; decodes the same
+  from other nodes and shows battery % in the Nodes view.
+- **Per-protocol enable/disable** (`meshtasticEnabled`, `meshCoreEnabled`)
+  and **MeshCore auto-advert toggle** (`meshCoreAutoAdvert`): dims the
+  Home tile and blocks entry while a protocol is disabled.
+
+### Fixed (0.3.20)
+
+- **Settings screen didn't scroll past the visible rows** (GitHub issue #7):
+  `updateSelectionHighlight()` now calls `lv_obj_scroll_to_view()`.
+- **Washed-out pale panel behind some Settings rows** (also issue #7):
+  LVGL's default list-text background is now forced transparent everywhere,
+  not just where something else happened to override it.
+- **App didn't launch on a fresh install** (GitHub issue #5): the device
+  binary required `~/.config/cardmesh/config.json` to already exist and
+  exited immediately otherwise, with no visible error. Now falls back to
+  defaults on first run.
+
+### Known gaps carried forward
+
+- **Device role** (CLIENT/ROUTER/REPEATER) is not implemented: CardMesh has
+  no packet-relay/rebroadcast logic at all yet, so a role setting would have
+  nothing real to control.
+- **Remote administration and Meshtastic modules** (MQTT bridge, Store &
+  Forward, Range Test, Canned Message, Neighbor Info, etc.) remain
+  unimplemented -- the largest, most speculative pieces of the parity
+  backlog.
+
+## [0.3.12] - 2026-12-13
+
+### Added (0.3.12)
+
+- **`cardmesh --send <meshtastic|meshcore|both> <message>`**: a headless
+  alternative to composing from the on-device chat screens, broadcasting on
+  the direct-LoRa public channel(s) over a plain SSH session with no
+  physical keyboard/screen interaction at all. Brings the radio up just
+  long enough to transmit one message (confirmed by polling for the
+  matching outgoing message entry the workers already record on a
+  successful send), then shuts it back down. "both" sends on Meshtastic and
+  MeshCore one after the other, since they share one physical radio.
+- **MeshCore node identity (Ed25519 keypair + PAYLOAD_TYPE_ADVERT
+  broadcast)**: CardMesh's MeshCore side previously had no real node
+  identity at all -- only symmetric group-channel encryption -- so this
+  device never showed up with a public key to any real MeshCore client
+  inspecting it. Generates a 32-byte Ed25519 identity seed once (`/dev/urandom`,
+  persisted as `settings.meshCoreIdentitySeedHex`) and broadcasts a
+  protocol-accurate self-advert (pubkey + signed timestamp + app_data,
+  matching meshcore-dev/MeshCore's wire format exactly) on boot and every 15
+  minutes, same cadence as Meshtastic's NodeInfo broadcast. The public key
+  is readable via `cardmesh --get meshCorePublicKey` (hex-encoded, derived
+  on the fly -- not a real stored field). Ed25519 and the SHA-512 it needs
+  are both implemented from scratch over a generic modular big-integer
+  layer (no external crypto library in this project, same approach as the
+  existing SHA-256/AES) and cross-validated against Python's `cryptography`
+  library across ~80 random seeds/messages during development;
+  `tests/test_ed25519.cpp` commits a handful as fixed regression vectors.
+
 ## [0.3.11] - 2026-12-12
 
 ### Changed (0.3.11)

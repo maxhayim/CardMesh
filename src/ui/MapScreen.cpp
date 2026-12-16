@@ -1,6 +1,7 @@
 #include "MapScreen.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "map/WebMercator.h"
@@ -14,6 +15,20 @@ constexpr double kViewportH = 170.0;
 constexpr double kPanStepPx = 40.0;
 constexpr int kMinZoom = 2;
 constexpr int kMaxZoom = 18;
+
+// This hardware has no dedicated arrow keys -- Z/X/C/F act as
+// Left/Down/Right/Up directly, per the CardputerZero's own key spec
+// (https://cardputer.cc/#/documents/cp0-keys). Z/C are fully committed to
+// panning here (unlike every other screen), so Map can't also use them to
+// page like the chevron header elsewhere does -- 'S' still jumps straight
+// to Settings' own MeshMonitor tab (see ui_main.cpp).
+constexpr std::array<FooterItem, kFooterItemCount> kFooterItems = {{
+    {"ZXCF", nullptr, "Pan"},
+    {"+/-", nullptr, "Zoom"},
+    {"B", nullptr, "Back"},
+    {},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
+}};
 
 }  // namespace
 
@@ -49,17 +64,35 @@ void MapScreen::build() {
     lv_obj_set_pos(markerLayer_, 0, 0);
     lv_obj_clear_flag(markerLayer_, LV_OBJ_FLAG_SCROLLABLE);
 
-    hintLabel_ = lv_label_create(screen_);
-    // This hardware has no dedicated arrow keys -- Z/X/C/F act as
-    // Left/Down/Right/Up directly, per the CardputerZero's own key spec
-    // (https://cardputer.cc/#/documents/cp0-keys).
-    lv_label_set_text(hintLabel_, "Z/X/C/F Pan  +/- Zoom  B Back");
-    lv_obj_set_style_text_color(hintLabel_, lv_color_white(), 0);
-    lv_obj_set_style_bg_color(hintLabel_, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(hintLabel_, LV_OPA_70, 0);
-    lv_obj_set_style_radius(hintLabel_, 4, 0);
-    lv_obj_set_style_pad_hor(hintLabel_, 4, 0);
-    lv_obj_align(hintLabel_, LV_ALIGN_BOTTOM_LEFT, 2, -2);
+    statusBg_ = lv_obj_create(screen_);
+    lv_obj_remove_style_all(statusBg_);
+    lv_obj_set_size(statusBg_, 112, 16);
+    lv_obj_align(statusBg_, LV_ALIGN_TOP_RIGHT, -2, 2);
+    lv_obj_set_style_bg_color(statusBg_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(statusBg_, LV_OPA_70, 0);
+    lv_obj_set_style_radius(statusBg_, 4, 0);
+    lv_obj_clear_flag(statusBg_, LV_OBJ_FLAG_SCROLLABLE);
+
+    statusRow_ = std::make_unique<StatusRow>(screen_, 6, 4);
+
+    // Chevron-style header ("< Map >"), same shared component as every
+    // other screen (see PagedHeader.h) -- purely cosmetic here since Z/C
+    // are fully committed to panning (see kFooterItems' comment), not
+    // wired to real paging. Needs its own dark backing (like statusBg_
+    // above) since live map tiles, not black, sit directly behind it.
+    headerBg_ = lv_obj_create(screen_);
+    lv_obj_remove_style_all(headerBg_);
+    lv_obj_set_size(headerBg_, 90, 16);
+    lv_obj_align(headerBg_, LV_ALIGN_TOP_LEFT, 2, 2);
+    lv_obj_set_style_bg_color(headerBg_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(headerBg_, LV_OPA_70, 0);
+    lv_obj_set_style_radius(headerBg_, 4, 0);
+    lv_obj_clear_flag(headerBg_, LV_OBJ_FLAG_SCROLLABLE);
+
+    pagedHeader_ = std::make_unique<PagedHeader>(screen_, 6, 4);
+    pagedHeader_->setPageName("Map");
+
+    footer_ = std::make_unique<Footer>(screen_, kFooterItems);
 }
 
 void MapScreen::recenterOnNodesIfNeeded() {
@@ -209,6 +242,7 @@ void MapScreen::updateMarkers() {
 }
 
 void MapScreen::refresh() {
+    statusRow_->refresh();
     recenterOnNodesIfNeeded();
 
     size_t nodeCount;

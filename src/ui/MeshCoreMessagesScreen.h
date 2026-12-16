@@ -1,18 +1,24 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
+#include "Footer.h"
 #include "MeshCoreMessagesModel.h"
+#include "PagedHeader.h"
+#include "StatusRow.h"
 #include "lvgl.h"
 
 namespace cardmesh::ui {
 
 // Chat is the default; Nodes is a glanceable, read-only list of senders
-// heard directly (see MeshCoreMessagesScreen::setViewMode) -- there's no
-// Channels view here the way LoraMessagesScreen has one, since MeshCore
-// currently only ever knows "Public" (see KnownMeshCoreChannel), so a
-// channel overview would just be one row.
+// heard directly, paged with Left/Right (see ui_main.cpp), same
+// chevron-header convention as SettingsScreen/LoraMessagesScreen (see
+// PagedHeader.h) -- there's no Channels view here the way
+// LoraMessagesScreen has one, since MeshCore currently only ever knows
+// "Public" (see KnownMeshCoreChannel), so a channel overview would just be
+// one row.
 enum class MeshCoreViewMode { Chat, Nodes };
 
 // View of direct MeshCore GRP_TXT traffic (see MeshCoreWorker). Composing
@@ -36,25 +42,26 @@ public:
     MeshCoreViewMode viewMode() const { return viewMode_; }
     void setViewMode(MeshCoreViewMode mode);
 
+    // Pages to the next/previous view, wrapping (Chat <-> Nodes) -- see
+    // LoraMessagesScreen::nextView()/prevView for the identical convention.
+    void nextView();
+    void prevView();
+
 private:
     void build();
     void refreshChat();
     void refreshNodes();
-    // See LoraMessagesScreen::updateTabHighlight -- same idea, two tabs
-    // instead of three (MeshCore has no Channels view, see MeshCoreViewMode).
-    void updateTabHighlight();
 
     MeshCoreMessagesModel& model_;
 
     lv_obj_t* screen_ = nullptr;
-    lv_obj_t* tabBar_ = nullptr;
-    lv_obj_t* tabChatLabel_ = nullptr;
-    lv_obj_t* tabNodesLabel_ = nullptr;
+    std::unique_ptr<PagedHeader> pagedHeader_;
     lv_obj_t* statusLabel_ = nullptr;
     lv_obj_t* channelLabel_ = nullptr;
-    lv_obj_t* helpLabel_ = nullptr;
     lv_obj_t* list_ = nullptr;
     lv_obj_t* composeLabel_ = nullptr;
+    std::unique_ptr<StatusRow> statusRow_;
+    std::unique_ptr<Footer> footer_;
 
     std::size_t lastRenderedCount_ = 0;
     std::string lastStatusMessage_;

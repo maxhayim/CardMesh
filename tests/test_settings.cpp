@@ -25,6 +25,7 @@ CARDMESH_TEST_MAIN_BEGIN()
     settings.ownerShortName = "CP0M";
     settings.ownerLongName = "Max's CardputerZero";
     settings.meshCoreDeviceName = "Max's MeshCore Node";
+    settings.meshCoreIdentitySeedHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     CARDMESH_CHECK(Settings::save(settings, path));
 

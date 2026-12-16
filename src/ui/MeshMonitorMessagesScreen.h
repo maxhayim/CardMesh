@@ -1,9 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
+#include "Footer.h"
 #include "MeshMonitorMessagesModel.h"
+#include "PagedHeader.h"
+#include "StatusRow.h"
 #include "lvgl.h"
 
 namespace cardmesh::ui {
@@ -33,9 +37,11 @@ private:
     MeshMonitorMessagesModel& model_;
 
     lv_obj_t* screen_ = nullptr;
-    lv_obj_t* helpLabel_ = nullptr;
+    std::unique_ptr<PagedHeader> pagedHeader_;
     lv_obj_t* list_ = nullptr;
     lv_obj_t* composeLabel_ = nullptr;
+    std::unique_ptr<StatusRow> statusRow_;
+    std::unique_ptr<Footer> footer_;
 
     std::size_t lastRenderedCount_ = 0;
     bool composing_ = false;

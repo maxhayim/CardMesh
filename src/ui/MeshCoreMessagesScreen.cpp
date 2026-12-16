@@ -1,5 +1,6 @@
 #include "MeshCoreMessagesScreen.h"
 
+#include <array>
 #include <cstdio>
 #include <ctime>
 #include <sstream>
@@ -9,6 +10,34 @@
 namespace cardmesh::ui {
 
 namespace {
+
+// See LoraMessagesScreen.cpp's identical footer-item comments -- same
+// convention (real-key badges only, blank slots instead of invented ones)
+// and the same Z/C-pages-views / F/X-cycles-channel / 'S'-jumps-to-
+// Settings' own MeshCore tab scheme.
+constexpr std::array<FooterItem, kFooterItemCount> kBrowsingFooterItems = {{
+    {"B", LV_SYMBOL_HOME, "Home"},
+    {"F/X", nullptr, "Chan"},
+    {"Z/C", nullptr, "Page"},
+    {"Enter", nullptr, "Write"},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
+}};
+
+constexpr std::array<FooterItem, kFooterItemCount> kComposingFooterItems = {{
+    {"Esc", nullptr, "Cancel"},
+    {},
+    {},
+    {"Enter", nullptr, "Send"},
+    {},
+}};
+
+constexpr std::array<FooterItem, kFooterItemCount> kNodesFooterItems = {{
+    {"B", LV_SYMBOL_HOME, "Home"},
+    {},
+    {"Z/C", nullptr, "Page"},
+    {},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
+}};
 
 std::string formatRow(const MeshCoreMessageEntry& entry) {
     if (entry.outgoing) {
@@ -48,23 +77,19 @@ void MeshCoreMessagesScreen::build() {
     screen_ = lv_obj_create(nullptr);
     lv_obj_t* screen = screen_;
     lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
-    lv_obj_set_style_pad_all(screen, 4, 0);
+    // 0, not the original 4 -- matches every other screen (see
+    // DashboardScreen.cpp's identical comment); Footer's geometry assumes
+    // an unpadded parent, so margins below are explicit per element.
+    lv_obj_set_style_pad_all(screen, 0, 0);
 
-    // See LoraMessagesScreen.cpp's identical tab-strip comment.
-    tabBar_ = lv_obj_create(screen);
-    lv_obj_set_size(tabBar_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(tabBar_, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(tabBar_, 0, 0);
-    lv_obj_set_style_pad_all(tabBar_, 0, 0);
-    lv_obj_set_style_pad_column(tabBar_, 10, 0);
-    lv_obj_set_flex_flow(tabBar_, LV_FLEX_FLOW_ROW);
-    lv_obj_align(tabBar_, LV_ALIGN_TOP_LEFT, 2, 2);
+    // Chevron-paged header ("< Chat >"), same shared component and
+    // convention as SettingsScreen/LoraMessagesScreen (see PagedHeader.h).
+    pagedHeader_ = std::make_unique<PagedHeader>(screen, 6, 6);
+    pagedHeader_->setPageName("Chat");
 
-    tabChatLabel_ = lv_label_create(tabBar_);
-    lv_label_set_text(tabChatLabel_, "Chat");
-    tabNodesLabel_ = lv_label_create(tabBar_);
-    lv_label_set_text(tabNodesLabel_, "Nodes");
-    updateTabHighlight();
+    // Shared top-right status readout -- shares the header's row, same
+    // as LoraMessagesScreen; channelLabel_ below gets its own second line.
+    statusRow_ = std::make_unique<StatusRow>(screen, 6, 6);
 
     channelLabel_ = lv_label_create(screen);
     lv_label_set_text(channelLabel_, "Channel: --");
@@ -73,30 +98,27 @@ void MeshCoreMessagesScreen::build() {
     lv_obj_set_size(channelLabel_, 140, 18);  // LONG_DOT needs a fixed height, not just width, to truncate instead of wrapping
     lv_label_set_long_mode(channelLabel_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(channelLabel_, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(channelLabel_, LV_ALIGN_TOP_RIGHT, -2, 2);
+    lv_obj_align(channelLabel_, LV_ALIGN_TOP_RIGHT, -6, 22);
 
-    theme::makeDivider(screen, 312, 2, 20);
+    theme::makeDivider(screen, 308, 6, 38);
 
     list_ = lv_list_create(screen);
-    lv_obj_set_size(list_, 312, 112);
-    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 2, 26);
+    lv_obj_set_size(list_, 308, 72);
+    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 6, 44);
     theme::applyCardStyle(list_);
 
     statusLabel_ = lv_label_create(screen);
     lv_label_set_text(statusLabel_, "MESHCORE: STARTING");
     lv_obj_set_style_text_color(statusLabel_, theme::warn(), 0);
-    lv_obj_align(statusLabel_, LV_ALIGN_BOTTOM_LEFT, 2, -16);
+    lv_obj_align(statusLabel_, LV_ALIGN_TOP_LEFT, 6, 120);
 
     composeLabel_ = lv_label_create(screen);
     lv_label_set_text(composeLabel_, "");
     lv_obj_set_style_text_color(composeLabel_, lv_color_white(), 0);
-    lv_obj_align(composeLabel_, LV_ALIGN_BOTTOM_LEFT, 2, -16);
+    lv_obj_align(composeLabel_, LV_ALIGN_TOP_LEFT, 6, 120);
     lv_obj_add_flag(composeLabel_, LV_OBJ_FLAG_HIDDEN);
 
-    helpLabel_ = lv_label_create(screen);
-    lv_label_set_text(helpLabel_, "[Enter] compose  [Z/C] channel  [N]odes  [B]ack");
-    lv_obj_set_style_text_color(helpLabel_, theme::dim(), 0);
-    lv_obj_align(helpLabel_, LV_ALIGN_BOTTOM_LEFT, 2, -2);
+    footer_ = std::make_unique<Footer>(screen, kBrowsingFooterItems);
 }
 
 void MeshCoreMessagesScreen::setComposing(bool composing) {
@@ -107,11 +129,11 @@ void MeshCoreMessagesScreen::setComposing(bool composing) {
     if (composing) {
         lv_obj_add_flag(statusLabel_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(composeLabel_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(helpLabel_, "[Enter] send  [Esc] cancel");
+        footer_->setItems(kComposingFooterItems);
     } else {
         lv_obj_clear_flag(statusLabel_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(composeLabel_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(helpLabel_, "[Enter] compose  [Z/C] channel  [N]odes  [B]ack");
+        footer_->setItems(kBrowsingFooterItems);
     }
 }
 
@@ -137,22 +159,23 @@ void MeshCoreMessagesScreen::setViewMode(MeshCoreViewMode mode) {
         // start over from scratch, not from wherever lastRenderedCount_
         // had gotten to the last time Chat was showing.
         lastRenderedCount_ = 0;
-        lv_label_set_text(helpLabel_, composing_ ? "[Enter] send  [Esc] cancel"
-                                                  : "[Enter] compose  [Z/C] channel  [N]odes  [B]ack");
+        footer_->setItems(composing_ ? kComposingFooterItems : kBrowsingFooterItems);
+        pagedHeader_->setPageName("Chat");
     } else {
         lastRenderedNodesSignature_.clear();  // force a render even if unchanged since last visit
-        lv_label_set_text(helpLabel_, "[N] chat  [B]ack");
+        footer_->setItems(kNodesFooterItems);
+        pagedHeader_->setPageName("Nodes");
     }
-    updateTabHighlight();
 }
 
-void MeshCoreMessagesScreen::updateTabHighlight() {
-    lv_obj_set_style_text_color(tabChatLabel_, viewMode_ == MeshCoreViewMode::Chat ? theme::accent() : theme::dim(), 0);
-    lv_obj_set_style_text_color(tabNodesLabel_, viewMode_ == MeshCoreViewMode::Nodes ? theme::accent() : theme::dim(),
-                                 0);
+void MeshCoreMessagesScreen::nextView() {
+    setViewMode(viewMode_ == MeshCoreViewMode::Chat ? MeshCoreViewMode::Nodes : MeshCoreViewMode::Chat);
 }
+
+void MeshCoreMessagesScreen::prevView() { nextView(); }
 
 void MeshCoreMessagesScreen::refresh() {
+    statusRow_->refresh();
     if (viewMode_ == MeshCoreViewMode::Nodes) {
         refreshNodes();
         return;

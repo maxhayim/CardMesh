@@ -18,6 +18,8 @@ constexpr std::uint8_t kMeshCoreRouteTypeFlood = 0x01;
 constexpr std::uint8_t kMeshCoreRouteTypeDirect = 0x02;
 constexpr std::uint8_t kMeshCoreRouteTypeTransportDirect = 0x03;
 
+constexpr std::uint8_t kMeshCorePayloadTypeTxtMsg = 0x02;
+constexpr std::uint8_t kMeshCorePayloadTypeAdvert = 0x04;
 constexpr std::uint8_t kMeshCorePayloadTypeGrpTxt = 0x05;
 
 constexpr std::size_t kMeshCoreMaxPathSize = 64;

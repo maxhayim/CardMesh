@@ -25,7 +25,13 @@ Footer::Footer(lv_obj_t* parent, const std::array<FooterItem, kFooterItemCount>&
     bar_ = lv_obj_create(parent);
     lv_obj_set_size(bar_, kBarWidth, kBarHeight);
     lv_obj_set_pos(bar_, kFooterMargin, kBarTopY);
-    lv_obj_set_style_bg_opa(bar_, LV_OPA_TRANSP, 0);
+    // Opaque, not transparent -- every other screen is already black right
+    // behind this bar, so this changes nothing for them, but MapScreen's
+    // live tile imagery showed straight through a transparent bar, making
+    // badges (especially the thin "+/-" glyph) nearly invisible against
+    // busy map colors (caught via tools/screenshot).
+    lv_obj_set_style_bg_color(bar_, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(bar_, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(bar_, 2, 0);
     lv_obj_set_style_border_color(bar_, theme::accent(), 0);
     lv_obj_set_style_radius(bar_, 8, 0);

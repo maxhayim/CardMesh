@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -50,6 +51,17 @@ public:
     // next idle tick. Returns false only if the named channel isn't known.
     bool sendText(const std::string& channelName, const std::string& text);
 
+    // Queues an outgoing direct (1:1) text message to a specific node --
+    // real "classic" Meshtastic DM semantics: still encrypted with the
+    // named channel's own shared PSK (same as a broadcast send), just
+    // addressed (PacketHeader::to) to one node instead of
+    // PacketHeader::kBroadcast. Unlike MeshCoreWorker::sendDirectText,
+    // there's no separate contact/public-key system to manage -- any node
+    // this worker has already heard from (see LoraNodeEntry, the Nodes
+    // view) can be messaged directly with no setup. Returns false only if
+    // the named channel isn't known.
+    bool sendDirectText(std::uint32_t nodeId, const std::string& channelName, const std::string& text);
+
     // Names of every channel this node currently knows (for a channel
     // picker UI) -- same data as channelsSnapshot(), just the names and
     // public to callers outside the worker thread.
@@ -59,6 +71,8 @@ private:
     void run();
     void sendNext();
     void sendNodeInfo();
+    void sendPosition();
+    void sendTelemetry();
     void pollIncoming();
     void handleDecodedPacket(const mesh::DecodedPacket& decoded, float rssi, float snr);
 
@@ -69,6 +83,11 @@ private:
     std::thread thread_;
     std::atomic<bool> running_{false};
     storage::AppSettings& settings_;
+    // Process-lifetime clock for the uptime_seconds field in sendTelemetry()
+    // -- there's no persisted/real device boot time to read, so this is
+    // "how long this worker has been running," same convention real
+    // Meshtastic firmware uses (its own uptime since the MCU booted).
+    const std::chrono::steady_clock::time_point startTime_ = std::chrono::steady_clock::now();
 
     std::mutex channelsMutex_;
     std::vector<mesh::KnownChannel> channels_;
@@ -76,6 +95,9 @@ private:
     struct OutgoingMessage {
         std::string channelName;
         std::string text;
+        // mesh::PacketHeader::kBroadcast for a normal channel send, or a
+        // specific node number for sendDirectText().
+        std::uint32_t toNode = mesh::PacketHeader::kBroadcast;
     };
     std::mutex outgoingMutex_;
     std::deque<OutgoingMessage> outgoingQueue_;

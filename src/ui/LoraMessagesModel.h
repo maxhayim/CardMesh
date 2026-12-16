@@ -30,6 +30,15 @@ struct LoraNodeEntry {
     float rssi = 0.0f;
     float snr = 0.0f;
     bool hasPosition = false;
+    // From that node's own Telemetry broadcast (see MeshtasticWorker::
+    // handleDecodedPacket's kTelemetryApp branch) -- -1 means "never sent
+    // telemetry" (or sent telemetry with no battery_level field), not
+    // "battery at 0%". uptimeSeconds has no such sentinel since 0 is itself
+    // a valid just-booted value; it's only meaningful once a Telemetry
+    // packet has actually been seen, same as the other fields here that
+    // start zeroed until real data arrives.
+    int batteryPercent = -1;
+    std::int64_t uptimeSeconds = 0;
 };
 
 // Shared state written by MeshtasticWorker (background thread) and read by

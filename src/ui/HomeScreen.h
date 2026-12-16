@@ -1,11 +1,11 @@
 #pragma once
 
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
 
+#include "StatusRow.h"
 #include "lvgl.h"
 
 namespace cardmesh::ui {
@@ -35,10 +35,17 @@ public:
     // while this screen is active.
     void refresh(bool meshtasticActive, bool meshCoreActive, bool meshMonitorActive);
 
+    // Dims a protocol's tile (see storage::AppSettings::meshtasticEnabled/
+    // meshCoreEnabled) -- purely visual here; ui_main.cpp is what actually
+    // refuses to enter a disabled tile (StartCompose's Home-tile switch and
+    // Dashboard's 'K' shortcut both check the setting directly, not this).
+    // The cursor can still land on a disabled tile via moveLeft/moveRight
+    // (it isn't skipped), it just dims to show Enter won't do anything.
+    void setServiceEnabled(HomeTile tile, bool enabled);
+
 private:
     void build();
     void updateSelectionHighlight();
-    void updateStatusRow();
 
     struct Tile {
         lv_obj_t* card = nullptr;
@@ -59,18 +66,10 @@ private:
     bool lastActive_[kHomeTileCount] = {false, false, false, false};
     bool everRefreshed_ = false;
 
-    // Top-right status row: real data read from sysfs (battery %, wlan0
-    // link state, hci0 rfkill state), not decorative placeholders -- see
-    // updateStatusRow() in HomeScreen.cpp. Re-read at most once a second
-    // (sysfsPollIntervalMs_ worth of wall-clock time), not every refresh()
-    // tick, since refresh() is called roughly every 50ms by ui_main.cpp's
-    // main loop and these values change far slower than that.
-    lv_obj_t* wifiIcon_ = nullptr;
-    lv_obj_t* btIcon_ = nullptr;
-    lv_obj_t* batteryIcon_ = nullptr;
-    lv_obj_t* statusDivider_ = nullptr;
-    lv_obj_t* clockLabel_ = nullptr;
-    std::chrono::steady_clock::time_point lastStatusPollAt_{};
+    // Top-right status row (clock/battery/Bluetooth/WiFi, all real sysfs
+    // state) -- shared with every other screen, see StatusRow.h. refresh()
+    // below just forwards to this on the same per-tick cadence.
+    std::unique_ptr<StatusRow> statusRow_;
 };
 
 }  // namespace cardmesh::ui

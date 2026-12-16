@@ -3,11 +3,26 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "mesh/LoraRegions.h"
 #include "mesh/ModemPresets.h"
 
 namespace cardmesh::storage {
+
+// A known MeshCore contact this node can send direct (1:1, non-group)
+// messages to -- the real-world equivalent of "adding a contact" on a
+// phone-paired Heltec V4's companion app (BaseChatMesh::onAdvertRecv's
+// auto-add/onDiscoveredContact), except CardMesh has no live advert
+// scanning/auto-add yet, so contacts are added explicitly
+// (`cardmesh --contact add <name> <pubkeyHex>`) from a public key read off
+// the other device. publicKeyHex is the contact's 32-byte Ed25519 public
+// key, hex-encoded (64 chars) -- see mesh::ed25519KeyExchange,
+// mesh::encodeMeshCoreDirectText.
+struct MeshCoreContact {
+    std::string name;
+    std::string publicKeyHex;
+};
 
 struct AppSettings {
     std::string server;
@@ -55,6 +70,27 @@ struct AppSettings {
     // which keeps its own fixed radio params).
     cardmesh::mesh::ModemPreset modemPreset = cardmesh::mesh::ModemPreset::LongFast;
 
+    // Direct Meshtastic's hop limit (mesh::PacketHeader's 3-bit hopLimit
+    // field, see MeshPacketCodec.h) -- how many times a packet may be
+    // rebroadcast before nodes stop relaying it. Clamped to [0, 7], the
+    // field's real range; real Meshtastic firmware defaults to 3, same as
+    // this previously-hardcoded value. MeshCore has no equivalent field in
+    // CardMesh's codec (see MeshCorePacketCodec.h) and isn't affected.
+    std::uint8_t hopLimit = 3;
+
+    // Direct Meshtastic's own broadcast position -- there's no GPS on this
+    // hardware (CardputerZero + Cap-LoRa-1262), so this mirrors real
+    // Meshtastic's "Fixed Position" mode: a manually-entered lat/lon,
+    // broadcast on the same cadence as NodeInfo (see
+    // MeshtasticWorker::sendPosition), instead of the never-implemented
+    // "read a real GPS" path. Disabled (and both coordinates left at 0) by
+    // default -- a real device shouldn't claim to be at 0,0 (the "Null
+    // Island" default most mapping tools special-case) until the user
+    // actually sets a position.
+    bool fixedPositionEnabled = false;
+    double fixedLatitude = 0.0;
+    double fixedLongitude = 0.0;
+
     // This node's human-readable identity on direct Meshtastic, sent in a
     // NodeInfo broadcast (src/mesh/Protobuf.h's UserMessage, see
     // MeshtasticWorker::sendNodeInfo). Empty means "not configured yet":
@@ -69,8 +105,39 @@ struct AppSettings {
     // otherwise independently nameable even though they share one physical
     // radio (see loraNodeNum above). MeshCore only has one name slot, not a
     // short/long pair. Empty falls back to the project's original hardcoded
-    // default, "MCMX CP0M5".
+    // default, "CP0M5".
     std::string meshCoreDeviceName;
+
+    // Master on/off for each protocol being reachable at all -- when false,
+    // its Home tile renders dimmed and entering it (Home's Enter, or
+    // Dashboard's 'K' shortcut for MeshCore) is a no-op, see
+    // HomeScreen::setServiceEnabled and ui_main.cpp's StartCompose/
+    // ToggleMeshCore handling. Doesn't stop an already-running worker --
+    // there's no UI path to flip this while that protocol's own screen is
+    // active, since Settings is a separate screen.
+    bool meshtasticEnabled = true;
+    bool meshCoreEnabled = true;
+
+    // Whether MeshCoreWorker::run() fires its periodic identity advert at
+    // all (see its kAdvertInterval loop) -- independent of meshCoreEnabled
+    // above, which gates whether MeshCore is reachable in the first place.
+    bool meshCoreAutoAdvert = true;
+
+    // This node's MeshCore identity key material: a 32-byte Ed25519 seed,
+    // hex-encoded (64 chars), from which the public key broadcast in a
+    // PAYLOAD_TYPE_ADVERT packet is derived (see
+    // mesh::encodeMeshCoreAdvert, MeshCoreWorker::ensureIdentity). Generated
+    // once on first MeshCore start() and persisted here, same pattern as
+    // loraNodeNum above; empty means "not generated yet". Real MeshCore
+    // firmware broadcasts this identity's public key so other nodes can
+    // recognize this device -- CardMesh had no such identity at all before
+    // this field existed, which is why it never showed up with one.
+    std::string meshCoreIdentitySeedHex;
+
+    // Known MeshCore direct-message contacts (see MeshCoreContact above).
+    // Empty by default -- CardMesh ships knowing no contacts, same as a
+    // fresh real device.
+    std::vector<MeshCoreContact> meshCoreContacts;
 
     // Which screen the app lands on after the boot splash: false (default)
     // is the Home icon grid (Meshtastic/MeshCore/MeshMonitor tiles), true

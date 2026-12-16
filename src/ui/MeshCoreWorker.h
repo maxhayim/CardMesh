@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -47,15 +48,43 @@ public:
     // named channel isn't known.
     bool sendText(const std::string& channelName, const std::string& text);
 
+    // Queues an outgoing direct (1:1, non-group) TXT_MSG to a known
+    // contact (storage::AppSettings::meshCoreContacts), encrypted via
+    // ed25519KeyExchange against that contact's public key; sent from the
+    // worker thread on its next idle tick. Returns false if no contact by
+    // that name exists (or its stored public key isn't a valid 64-hex-char
+    // value).
+    bool sendDirectText(const std::string& contactName, const std::string& text);
+
     // Names of every channel this node currently knows (for a channel
     // picker UI).
     std::vector<std::string> channelNames();
 
+    // Suppresses the on-boot/periodic identity-advert broadcast entirely --
+    // for ui_main.cpp's one-shot `cardmesh --send` CLI path, which
+    // constructs a short-lived worker per invocation. Without this, every
+    // single `--send meshcore` call looked like a fresh boot and sent a
+    // second packet (the advert) immediately after the requested text,
+    // crowding the channel right when the one message that mattered needed
+    // to get through cleanly. Must be called before start(). The
+    // interactive on-device app never calls this -- its worker is
+    // long-lived, so the advert is exactly what makes this node's identity
+    // visible to the rest of the mesh.
+    void setSuppressAdvert(bool suppress) { suppressAdvert_ = suppress; }
+
 private:
     void run();
     void sendNext();
+    void sendNextDirect();
+    void sendAdvert();
     void pollIncoming();
     std::string deviceName() const;
+
+    // Loads this node's Ed25519 identity from settings_.meshCoreIdentitySeedHex,
+    // generating and persisting a new one on first use (same pattern as
+    // MeshtasticWorker's loraNodeNum generation). Called from start(), on
+    // the caller's thread, before the worker thread begins -- see start().
+    void ensureIdentity();
 
     std::vector<mesh::KnownMeshCoreChannel> channelsSnapshot();
     const mesh::KnownMeshCoreChannel* findChannel(const std::string& name,
@@ -75,11 +104,27 @@ private:
     std::mutex outgoingMutex_;
     std::deque<OutgoingMessage> outgoingQueue_;
 
+    // peerPublicKey is resolved from the contact name at enqueue time
+    // (under the current settings_ snapshot), not re-looked-up when sent.
+    struct OutgoingDirectMessage {
+        std::uint8_t peerPublicKey[32] = {0};
+        std::string contactName;
+        std::string text;
+    };
+    std::deque<OutgoingDirectMessage> outgoingDirectQueue_;  // guarded by outgoingMutex_, same as outgoingQueue_
+
     storage::AppSettings& settings_;
     MeshCoreMessagesModel& messages_;
 
     std::map<std::string, MeshCoreNodeEntry> heardSenders_;  // worker-thread-only; published to messages_.nodes
     void publishNodesSnapshot();
+
+    // This node's MeshCore identity (see ensureIdentity) -- identitySeed_ is
+    // the private signing key, never sent anywhere; identityPublicKey_ is
+    // the derived public key broadcast in a PAYLOAD_TYPE_ADVERT packet.
+    std::uint8_t identitySeed_[32] = {0};
+    std::uint8_t identityPublicKey_[32] = {0};
+    bool suppressAdvert_ = false;
 };
 
 }  // namespace cardmesh::ui

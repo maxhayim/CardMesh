@@ -12,13 +12,30 @@ namespace cardmesh::ui {
 
 namespace {
 
+// 0xFFFFFFFF, mesh::PacketHeader::kBroadcast -- duplicated here rather than
+// pulling in mesh/MeshPacketCodec.h just for one constant this UI-layer
+// file otherwise has no reason to depend on.
+constexpr std::uint32_t kBroadcastNode = 0xFFFFFFFFu;
+
 std::string formatRow(const LoraMessageEntry& entry) {
+    const bool isDirect = entry.toNode != kBroadcastNode;
     if (entry.outgoing) {
+        if (isDirect) {
+            char idBuf[12];
+            std::snprintf(idBuf, sizeof(idBuf), "%08x", entry.toNode);
+            return ">> DM !" + std::string(idBuf) + ": " + entry.text;
+        }
         return ">> " + entry.text;
     }
     char idBuf[12];
     std::snprintf(idBuf, sizeof(idBuf), "%08x", entry.fromNode);
-    return "!" + std::string(idBuf) + ": " + entry.text;
+    // A direct message is only as private as the sending channel's shared
+    // PSK (classic Meshtastic DM semantics, no separate per-recipient
+    // encryption) -- so this node can decode one addressed to any other
+    // node on a channel it knows, not just ones addressed to itself. Shown
+    // transparently rather than filtered, same "no hidden state" approach
+    // as everything else in this flat chat log.
+    return "!" + std::string(idBuf) + (isDirect ? " (DM)" : "") + ": " + entry.text;
 }
 
 // Coarse "Ns"/"Nm"/"Nh"/"Nd" ago, matching the compactness every competitor
@@ -42,9 +59,18 @@ std::string formatAgo(std::int64_t seconds) {
 std::string formatNodeRow(const LoraNodeEntry& node, std::int64_t now) {
     char idBuf[12];
     std::snprintf(idBuf, sizeof(idBuf), "%08x", node.nodeId);
-    char line[96];
-    std::snprintf(line, sizeof(line), "!%s  %s ago  %.0fdBm%s", idBuf, formatAgo(now - node.lastHeardAt).c_str(),
-                  static_cast<double>(node.rssi), node.hasPosition ? "  [pos]" : "");
+    char battBuf[8];
+    // From that node's own Telemetry broadcast (see MeshtasticWorker::
+    // handleDecodedPacket's kTelemetryApp branch) -- blank, not "0%", when
+    // no telemetry has been heard from it yet.
+    if (node.batteryPercent >= 0) {
+        std::snprintf(battBuf, sizeof(battBuf), " %d%%", node.batteryPercent);
+    } else {
+        battBuf[0] = '\0';
+    }
+    char line[104];
+    std::snprintf(line, sizeof(line), "!%s %s ago %.0fdBm%s%s", idBuf, formatAgo(now - node.lastHeardAt).c_str(),
+                  static_cast<double>(node.rssi), node.hasPosition ? " [pos]" : "", battBuf);
     return line;
 }
 
@@ -76,33 +102,27 @@ std::string formatChannelRow(const ChannelSummary& summary, std::int64_t now) {
 
 namespace {
 
-// Browsing: the screen's real bindings are Back('B'), channel cycle
-// (Z/C -- PanLeft/PanRight, see ui_main.cpp), and StartCompose(Enter).
-// Badges name those actual keys, not "F1"-"F4" -- this hardware has no
-// function-key row at all (see EvdevKeyboard.h), so those labels named a
-// key a user could never press (GitHub issue: F1-F4 "don't seem to
-// work"). There's no 5th real action on this screen today, so that slot
-// is left blank rather than inventing one -- see Footer.h on why fake
-// items aren't used to fill out the row.
-// "Enter" is long enough next to its label that adding an icon too
-// starts clipping the label text in the segment's fixed width (see
-// Footer.cpp) -- badge+label alone already says everything the icon
-// would have, so Write skips the icon. Home/Ch-/Ch+ keep theirs since
-// their 1-char badges leave room for it.
+// Browsing: Back('B'), channel cycle (now Up/Down -- PanUp/PanDown, freed
+// up since Left/Right now pages Chat/Chans/Nodes via the chevron header,
+// see PagedHeader.h/nextView()/prevView()), StartCompose(Enter), and a
+// direct Settings shortcut ('S', landing on Settings' own Meshtastic tab,
+// see ui_main.cpp's OpenSettings handling). Badges name actual keys, not
+// "F1"-"F4" -- this hardware has no function-key row at all (see
+// EvdevKeyboard.h), so those labels named a key a user could never press
+// (GitHub issue: F1-F4 "don't seem to work").
 constexpr std::array<FooterItem, kFooterItemCount> kBrowsingFooterItems = {{
     {"B", LV_SYMBOL_HOME, "Home"},
-    {"Z", LV_SYMBOL_LEFT, "Ch -"},
-    {"C", LV_SYMBOL_RIGHT, "Ch +"},
+    {"F/X", nullptr, "Chan"},
+    {"Z/C", nullptr, "Page"},
     {"Enter", nullptr, "Write"},
-    {"L", nullptr, "Chans"},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
 }};
 
-// Composing: channel cycling is disabled while typing (Z/C are message
-// text, not shortcuts -- see EvdevKeyboard::pollText), so those slots go
-// blank instead of showing a binding that's temporarily inactive. Cancel
-// is Esc (EvdevKeyboard::pollText's cancelPressed), not a fictional "F1".
-// Both badges here are long enough that, same as Write above, the icon
-// is dropped to leave room for the label text.
+// Composing: channel cycling and paging are disabled while typing (Z/C/F/X
+// are message text, not shortcuts -- see EvdevKeyboard::pollText), so those
+// slots go blank instead of showing a binding that's temporarily inactive.
+// Cancel is Esc (EvdevKeyboard::pollText's cancelPressed), not a fictional
+// "F1".
 constexpr std::array<FooterItem, kFooterItemCount> kComposingFooterItems = {{
     {"Esc", nullptr, "Cancel"},
     {},
@@ -111,24 +131,29 @@ constexpr std::array<FooterItem, kFooterItemCount> kComposingFooterItems = {{
     {},
 }};
 
-// Channels and Nodes are read-only overviews (see LoraViewMode) -- 'B'
-// leaves the whole screen same as Chat view, and the other toggle key
-// switches between them without going through Chat first, since a user
-// comparing both is a real use case.
+// Channels is a real picker now (see moveChannelsCursor()/
+// selectedChannelName()): F/X moves the highlighted row, Enter picks it
+// and jumps back to Chat (see ui_main.cpp's StartCompose handling).
 constexpr std::array<FooterItem, kFooterItemCount> kChannelsFooterItems = {{
     {"B", LV_SYMBOL_HOME, "Home"},
-    {},
-    {},
-    {"N", nullptr, "Nodes"},
-    {"L", nullptr, "Chat"},
+    {"F/X", nullptr, "Move"},
+    {"Z/C", nullptr, "Page"},
+    {"Enter", nullptr, "Pick"},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
 }};
 
+// Nodes is a real picker too now (see moveNodesCursor()/selectedNodeId()):
+// F/X moves the highlighted row, Enter starts composing a direct (1:1)
+// message to that node (see ui_main.cpp's StartCompose handling and
+// MeshtasticWorker::sendDirectText) -- unlike Channels, picking doesn't
+// change any persistent state, so there's nothing to "confirm" beyond
+// actually sending a message.
 constexpr std::array<FooterItem, kFooterItemCount> kNodesFooterItems = {{
     {"B", LV_SYMBOL_HOME, "Home"},
-    {},
-    {},
-    {"L", nullptr, "Chans"},
-    {"N", nullptr, "Chat"},
+    {"F/X", nullptr, "Move"},
+    {"Z/C", nullptr, "Page"},
+    {"Enter", nullptr, "DM"},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
 }};
 
 }  // namespace
@@ -141,29 +166,17 @@ void LoraMessagesScreen::build() {
     lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
     lv_obj_set_style_pad_all(screen, 0, 0);
 
-    // Tab strip (Chat | Nodes | Chans): competitor apps show sub-navigation
-    // as tabs within the radio screen rather than a single static title --
-    // these three views already existed as a Z/C-adjacent key toggle
-    // ('L'/'N', see ui_main.cpp), so this just makes that state visible
-    // instead of only discoverable via the footer badges. Not clickable
-    // (see Footer.h on this hardware having no pointer input); the active
-    // tab is just recolored on setViewMode().
-    tabBar_ = lv_obj_create(screen);
-    lv_obj_set_size(tabBar_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_opa(tabBar_, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(tabBar_, 0, 0);
-    lv_obj_set_style_pad_all(tabBar_, 0, 0);
-    lv_obj_set_style_pad_column(tabBar_, 10, 0);
-    lv_obj_set_flex_flow(tabBar_, LV_FLEX_FLOW_ROW);
-    lv_obj_align(tabBar_, LV_ALIGN_TOP_LEFT, 8, 4);
+    // Chevron-paged header ("< Chat >"), same shared component and
+    // convention as SettingsScreen (see PagedHeader.h) -- Chat/Nodes/Chans
+    // page with Left/Right (see ui_main.cpp), replacing the old always-
+    // visible "Chat | Nodes | Chans" tab strip.
+    pagedHeader_ = std::make_unique<PagedHeader>(screen, 8, 4);
+    pagedHeader_->setPageName("Chat");
 
-    tabChatLabel_ = lv_label_create(tabBar_);
-    lv_label_set_text(tabChatLabel_, "Chat");
-    tabNodesLabel_ = lv_label_create(tabBar_);
-    lv_label_set_text(tabNodesLabel_, "Nodes");
-    tabChannelsLabel_ = lv_label_create(tabBar_);
-    lv_label_set_text(tabChannelsLabel_, "Chans");
-    updateTabHighlight();
+    // Shared top-right status readout (see StatusRow.h) -- shares the
+    // header's row, same as Dashboard/Home's title row, so channelLabel_
+    // below gets bumped to its own second line to avoid colliding with it.
+    statusRow_ = std::make_unique<StatusRow>(screen, 8, 4);
 
     channelLabel_ = lv_label_create(screen);
     lv_label_set_text(channelLabel_, "Channel: --");
@@ -174,13 +187,13 @@ void LoraMessagesScreen::build() {
     lv_obj_set_size(channelLabel_, 140, 18);  // LONG_DOT needs a fixed height, not just width, to truncate instead of wrapping
     lv_label_set_long_mode(channelLabel_, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(channelLabel_, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(channelLabel_, LV_ALIGN_TOP_RIGHT, -8, 4);
+    lv_obj_align(channelLabel_, LV_ALIGN_TOP_RIGHT, -8, 20);
 
-    theme::makeDivider(screen, 304, 8, 22);
+    theme::makeDivider(screen, 304, 8, 36);
 
     list_ = lv_list_create(screen);
-    lv_obj_set_size(list_, 304, 84);
-    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 8, 28);
+    lv_obj_set_size(list_, 304, 70);
+    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 8, 42);
     theme::applyCardStyle(list_);
 
     statusLabel_ = lv_label_create(screen);
@@ -239,27 +252,31 @@ void LoraMessagesScreen::setViewMode(LoraViewMode mode) {
             // had gotten to the last time Chat was showing.
             lastRenderedCount_ = 0;
             footer_->setItems(composing_ ? kComposingFooterItems : kBrowsingFooterItems);
+            pagedHeader_->setPageName("Chat");
             break;
         case LoraViewMode::Channels:
             lastRenderedChannelsSignature_.clear();  // force a render even if unchanged since last visit
             footer_->setItems(kChannelsFooterItems);
+            pagedHeader_->setPageName("Chans");
             break;
         case LoraViewMode::Nodes:
             lastRenderedNodesSignature_.clear();  // force a render even if unchanged since last visit
             footer_->setItems(kNodesFooterItems);
+            pagedHeader_->setPageName("Nodes");
             break;
     }
-    updateTabHighlight();
 }
 
-void LoraMessagesScreen::updateTabHighlight() {
-    lv_obj_set_style_text_color(tabChatLabel_, viewMode_ == LoraViewMode::Chat ? theme::accent() : theme::dim(), 0);
-    lv_obj_set_style_text_color(tabNodesLabel_, viewMode_ == LoraViewMode::Nodes ? theme::accent() : theme::dim(), 0);
-    lv_obj_set_style_text_color(tabChannelsLabel_, viewMode_ == LoraViewMode::Channels ? theme::accent() : theme::dim(),
-                                 0);
+void LoraMessagesScreen::nextView() {
+    setViewMode(static_cast<LoraViewMode>((static_cast<int>(viewMode_) + 1) % 3));
+}
+
+void LoraMessagesScreen::prevView() {
+    setViewMode(static_cast<LoraViewMode>((static_cast<int>(viewMode_) + 2) % 3));
 }
 
 void LoraMessagesScreen::refresh() {
+    statusRow_->refresh();
     switch (viewMode_) {
         case LoraViewMode::Chat:
             refreshChat();
@@ -366,19 +383,77 @@ void LoraMessagesScreen::refreshChannels() {
     }
     lastRenderedChannelsSignature_ = signature;
 
+    // Track the cursor by the channel name it pointed at, not its numeric
+    // index -- a channel receiving a new message can move it to the top of
+    // the (most-recent-first) sort, and the highlight should follow it
+    // rather than silently landing on whatever else ends up at the old
+    // index.
+    const std::string previouslySelected =
+        (channelsCursor_ < channelRowNames_.size()) ? channelRowNames_[channelsCursor_] : std::string();
+
     lv_obj_clean(list_);
+    channelRowObjs_.clear();
+    channelRowBaseText_.clear();
+    channelRowHasMessage_.clear();
+    channelRowNames_.clear();
+
     if (summaries.empty()) {
         lv_obj_t* rowLabel = lv_list_add_text(list_, "No channels known yet");
         lv_obj_set_style_bg_opa(rowLabel, LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_color(rowLabel, theme::dim(), 0);
+        channelsCursor_ = 0;
         return;
     }
     for (const auto& summary : summaries) {
-        const std::string row = formatChannelRow(summary, now);
-        lv_obj_t* rowLabel = lv_list_add_text(list_, row.c_str());
-        lv_obj_set_style_bg_opa(rowLabel, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(rowLabel, summary.hasMessage ? lv_color_white() : theme::dim(), 0);
+        const std::string baseText = formatChannelRow(summary, now);
+        lv_obj_t* rowLabel = lv_list_add_text(list_, baseText.c_str());
+        lv_obj_set_style_pad_hor(rowLabel, 4, 0);
+        lv_obj_set_style_radius(rowLabel, 5, 0);  // same row-radius SettingsScreen uses for its own selected-row highlight
+        channelRowObjs_.push_back(rowLabel);
+        channelRowBaseText_.push_back(baseText);
+        channelRowHasMessage_.push_back(summary.hasMessage);
+        channelRowNames_.push_back(summary.name);
     }
+
+    const auto it = std::find(channelRowNames_.begin(), channelRowNames_.end(), previouslySelected);
+    channelsCursor_ =
+        (it != channelRowNames_.end()) ? static_cast<std::size_t>(it - channelRowNames_.begin()) : 0;
+    applyChannelsCursorHighlight();
+}
+
+void LoraMessagesScreen::applyChannelsCursorHighlight() {
+    for (std::size_t i = 0; i < channelRowObjs_.size(); i++) {
+        const bool isSelected = (i == channelsCursor_);
+        const std::string text = (isSelected ? "> " : "  ") + channelRowBaseText_[i];
+        lv_label_set_text(channelRowObjs_[i], text.c_str());
+        lv_obj_set_style_text_color(
+            channelRowObjs_[i], isSelected ? theme::accent() : (channelRowHasMessage_[i] ? lv_color_white() : theme::dim()), 0);
+        lv_obj_set_style_bg_color(channelRowObjs_[i], theme::accentDim(), 0);
+        lv_obj_set_style_bg_opa(channelRowObjs_[i], isSelected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    }
+    if (!channelRowObjs_.empty()) {
+        lv_obj_scroll_to_view(channelRowObjs_[channelsCursor_], LV_ANIM_OFF);
+    }
+}
+
+void LoraMessagesScreen::moveChannelsCursor(int delta) {
+    if (channelRowObjs_.empty()) {
+        return;
+    }
+    const int count = static_cast<int>(channelRowObjs_.size());
+    int next = (static_cast<int>(channelsCursor_) + delta) % count;
+    if (next < 0) {
+        next += count;
+    }
+    channelsCursor_ = static_cast<std::size_t>(next);
+    applyChannelsCursorHighlight();
+}
+
+std::string LoraMessagesScreen::selectedChannelName() const {
+    if (viewMode_ != LoraViewMode::Channels || channelsCursor_ >= channelRowNames_.size()) {
+        return "";
+    }
+    return channelRowNames_[channelsCursor_];
 }
 
 void LoraMessagesScreen::refreshNodes() {
@@ -398,20 +473,73 @@ void LoraMessagesScreen::refreshNodes() {
     }
     lastRenderedNodesSignature_ = signature;
 
+    // Same cursor-follows-identity reasoning as refreshChannels() -- a
+    // node's row can move (this list re-sorts by lastHeardAt, see
+    // MeshtasticWorker::publishNodesSnapshot) when fresh traffic arrives,
+    // and the highlight should stick to the node, not the numeric index.
+    const std::uint32_t previouslySelected =
+        (nodesCursor_ < nodeRowIds_.size()) ? nodeRowIds_[nodesCursor_] : 0;
+
     lv_obj_clean(list_);
+    nodeRowObjs_.clear();
+    nodeRowBaseText_.clear();
+    nodeRowIds_.clear();
+
     if (nodes.empty()) {
         lv_obj_t* rowLabel = lv_list_add_text(list_, "No nodes heard yet");
         lv_obj_set_style_bg_opa(rowLabel, LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_color(rowLabel, theme::dim(), 0);
+        nodesCursor_ = 0;
         return;
     }
     const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
     for (const auto& node : nodes) {
-        const std::string row = formatNodeRow(node, now);
-        lv_obj_t* rowLabel = lv_list_add_text(list_, row.c_str());
-        lv_obj_set_style_bg_opa(rowLabel, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_text_color(rowLabel, lv_color_white(), 0);
+        const std::string baseText = formatNodeRow(node, now);
+        lv_obj_t* rowLabel = lv_list_add_text(list_, baseText.c_str());
+        lv_obj_set_style_pad_hor(rowLabel, 4, 0);
+        lv_obj_set_style_radius(rowLabel, 5, 0);
+        nodeRowObjs_.push_back(rowLabel);
+        nodeRowBaseText_.push_back(baseText);
+        nodeRowIds_.push_back(node.nodeId);
     }
+
+    const auto it = std::find(nodeRowIds_.begin(), nodeRowIds_.end(), previouslySelected);
+    nodesCursor_ = (it != nodeRowIds_.end()) ? static_cast<std::size_t>(it - nodeRowIds_.begin()) : 0;
+    applyNodesCursorHighlight();
+}
+
+void LoraMessagesScreen::applyNodesCursorHighlight() {
+    for (std::size_t i = 0; i < nodeRowObjs_.size(); i++) {
+        const bool isSelected = (i == nodesCursor_);
+        const std::string text = (isSelected ? "> " : "  ") + nodeRowBaseText_[i];
+        lv_label_set_text(nodeRowObjs_[i], text.c_str());
+        lv_obj_set_style_text_color(nodeRowObjs_[i], isSelected ? theme::accent() : lv_color_white(), 0);
+        lv_obj_set_style_bg_color(nodeRowObjs_[i], theme::accentDim(), 0);
+        lv_obj_set_style_bg_opa(nodeRowObjs_[i], isSelected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    }
+    if (!nodeRowObjs_.empty()) {
+        lv_obj_scroll_to_view(nodeRowObjs_[nodesCursor_], LV_ANIM_OFF);
+    }
+}
+
+void LoraMessagesScreen::moveNodesCursor(int delta) {
+    if (nodeRowObjs_.empty()) {
+        return;
+    }
+    const int count = static_cast<int>(nodeRowObjs_.size());
+    int next = (static_cast<int>(nodesCursor_) + delta) % count;
+    if (next < 0) {
+        next += count;
+    }
+    nodesCursor_ = static_cast<std::size_t>(next);
+    applyNodesCursorHighlight();
+}
+
+std::uint32_t LoraMessagesScreen::selectedNodeId() const {
+    if (viewMode_ != LoraViewMode::Nodes || nodesCursor_ >= nodeRowIds_.size()) {
+        return 0;
+    }
+    return nodeRowIds_[nodesCursor_];
 }
 
 }  // namespace cardmesh::ui

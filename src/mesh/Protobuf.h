@@ -42,6 +42,31 @@ struct PositionMessage {
 
 bool decodePosition(const std::uint8_t* data, std::size_t length, PositionMessage& out);
 
+// Encodes a fixed position broadcast (see storage::AppSettings::
+// fixedPositionEnabled) -- the send-side counterpart to decodePosition
+// above, same two sfixed32 fields, nothing else (no altitude/time/sats,
+// which CardMesh has no real source for and won't fabricate).
+std::vector<std::uint8_t> encodePosition(double latitude, double longitude);
+
+// Telemetry message (telemetry.proto): only DeviceMetrics.battery_level
+// (field 1) and .uptime_seconds (field 5), both wrapped in the outer
+// Telemetry message's device_metrics field (field 2). Other DeviceMetrics
+// fields (voltage, channel_utilization, air_util_tx) are omitted rather
+// than fabricated -- CardMesh has no real source for them on this
+// hardware. hasBatteryLevel is false when hardware::readBatteryStatus()
+// reports no battery present/readable (see HardwareStatus.h), matching
+// that function's own "fail closed" convention instead of sending a fake
+// value.
+struct TelemetryMessage {
+    bool hasBatteryLevel = false;
+    std::uint32_t batteryLevel = 0;
+    bool hasUptimeSeconds = false;
+    std::uint32_t uptimeSeconds = 0;
+};
+
+std::vector<std::uint8_t> encodeTelemetry(const TelemetryMessage& msg);
+bool decodeTelemetry(const std::uint8_t* data, std::size_t length, TelemetryMessage& out);
+
 // User message (mesh.proto): only the fields CardMesh sends in a NodeInfo
 // (portnum 4) broadcast -- id (field 1), long_name (field 2), short_name
 // (field 3). Other User fields (macaddr, hw_model, role, public_key, ...)

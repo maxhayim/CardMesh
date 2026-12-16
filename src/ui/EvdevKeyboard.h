@@ -28,7 +28,11 @@ enum class GlobalKey {
     ZoomOut,
     CheckForUpdate,   // 'U' from the Dashboard: check now, or install if one was already found
     ToggleAutoUpdate,  // 'A' from the Dashboard: toggle automatic startup update checks
-    OpenSettings,  // 'S' from the Home screen or Dashboard: open the Settings screen
+    // 'S': opens Settings. From Home/Dashboard this is a generic open (keeps
+    // whatever tab was last selected); from a specific service screen (Map/
+    // Messages/RelayMessages/MeshCore) ui_main.cpp also jumps straight to
+    // that service's own Settings tab (see SettingsScreen::openTab).
+    OpenSettings,
     GoHome,  // A real KEY_HOME event, should one ever arrive: jump to the icon-grid Home screen from anywhere
     // The physical ESC/HOME key (confirmed via a live /dev/input/event3
     // capture to send plain KEY_ESC, never KEY_HOME, on both a short tap
@@ -38,8 +42,6 @@ enum class GlobalKey {
     // since the real "exit to system Home" gesture is a multi-second hold
     // handled by the compositor/launcher itself, outside any app's control.
     ShowHomeHint,
-    ToggleNodesView,     // 'N' from Messages/MeshCore: toggle the Nodes overview (see LoraViewMode/MeshCoreViewMode)
-    ToggleChannelsView,  // 'L' from Messages: toggle the Channels overview (Meshtastic only, see LoraViewMode)
 };
 
 // Result of a pollText() call: the printable characters typed since the

@@ -1,5 +1,7 @@
 #include "MeshMonitorMessagesScreen.h"
 
+#include <array>
+
 #include "Theme.h"
 
 namespace cardmesh::ui {
@@ -10,6 +12,25 @@ std::string formatRow(const models::Message& message) {
     return message.senderName + ": " + message.text;
 }
 
+// See LoraMessagesScreen.cpp's identical footer-item comments -- Z/C pages
+// to/from the sibling DashboardScreen (see ui_main.cpp), and 'S' jumps
+// straight to Settings' own MeshMonitor tab.
+constexpr std::array<FooterItem, kFooterItemCount> kBrowsingFooterItems = {{
+    {"B", LV_SYMBOL_HOME, "Home"},
+    {"Z/C", nullptr, "Page"},
+    {},
+    {"Enter", nullptr, "Write"},
+    {"S", LV_SYMBOL_SETTINGS, "Set"},
+}};
+
+constexpr std::array<FooterItem, kFooterItemCount> kComposingFooterItems = {{
+    {"Esc", nullptr, "Cancel"},
+    {},
+    {},
+    {"Enter", nullptr, "Send"},
+    {},
+}};
+
 }  // namespace
 
 MeshMonitorMessagesScreen::MeshMonitorMessagesScreen(MeshMonitorMessagesModel& model) : model_(model) { build(); }
@@ -18,40 +39,43 @@ void MeshMonitorMessagesScreen::build() {
     screen_ = lv_obj_create(nullptr);
     lv_obj_t* screen = screen_;
     lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
-    lv_obj_set_style_pad_all(screen, 4, 0);
+    // 0, not the original 4 -- matches every other screen (see
+    // DashboardScreen.cpp's identical comment); Footer's geometry assumes
+    // an unpadded parent, so margins below are explicit per element.
+    lv_obj_set_style_pad_all(screen, 0, 0);
 
-    lv_obj_t* title = lv_label_create(screen);
-    lv_label_set_text(title, "MeshMonitor");
-    lv_obj_set_style_text_color(title, theme::accent(), 0);
-    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 2, 2);
+    // Chevron-paged header ("< Messages >"), same shared component and
+    // convention as DashboardScreen -- Z/C pages between the two (see
+    // ui_main.cpp), replacing the old plain "MeshMonitor" title.
+    pagedHeader_ = std::make_unique<PagedHeader>(screen, 6, 6);
+    pagedHeader_->setPageName("Messages");
 
-    theme::makeDivider(screen, 312, 2, 20);
+    statusRow_ = std::make_unique<StatusRow>(screen, 6, 6);
+
+    theme::makeDivider(screen, 308, 6, 24);
 
     list_ = lv_list_create(screen);
-    lv_obj_set_size(list_, 312, 120);
-    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 2, 26);
+    lv_obj_set_size(list_, 308, 96);
+    lv_obj_align(list_, LV_ALIGN_TOP_LEFT, 6, 30);
     theme::applyCardStyle(list_);
 
     composeLabel_ = lv_label_create(screen);
     lv_label_set_text(composeLabel_, "");
     lv_obj_set_style_text_color(composeLabel_, lv_color_white(), 0);
-    lv_obj_align(composeLabel_, LV_ALIGN_BOTTOM_LEFT, 2, -16);
+    lv_obj_align(composeLabel_, LV_ALIGN_TOP_LEFT, 6, 128);
     lv_obj_add_flag(composeLabel_, LV_OBJ_FLAG_HIDDEN);
 
-    helpLabel_ = lv_label_create(screen);
-    lv_label_set_text(helpLabel_, "[Enter] compose  [B]ack");
-    lv_obj_set_style_text_color(helpLabel_, theme::dim(), 0);
-    lv_obj_align(helpLabel_, LV_ALIGN_BOTTOM_LEFT, 2, -2);
+    footer_ = std::make_unique<Footer>(screen, kBrowsingFooterItems);
 }
 
 void MeshMonitorMessagesScreen::setComposing(bool composing) {
     composing_ = composing;
     if (composing) {
         lv_obj_clear_flag(composeLabel_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(helpLabel_, "[Enter] send  [Esc] cancel");
+        footer_->setItems(kComposingFooterItems);
     } else {
         lv_obj_add_flag(composeLabel_, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(helpLabel_, "[Enter] compose  [B]ack");
+        footer_->setItems(kBrowsingFooterItems);
     }
 }
 
@@ -61,6 +85,8 @@ void MeshMonitorMessagesScreen::setComposeText(const std::string& text) {
 }
 
 void MeshMonitorMessagesScreen::refresh() {
+    statusRow_->refresh();
+
     std::size_t count;
     std::vector<models::Message> newEntries;
 

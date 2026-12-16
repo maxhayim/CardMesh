@@ -8,6 +8,7 @@
 #include <sstream>
 #include <utility>
 
+#include "hardware/HardwareStatus.h"
 #include "mesh/ChannelKey.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshtasticCrypto.h"
@@ -84,7 +85,10 @@ std::string defaultShortName(std::uint32_t nodeNum) {
     return buf;
 }
 
+constexpr std::uint32_t kTextMessageApp = 1;
+constexpr std::uint32_t kPositionApp = 3;
 constexpr std::uint32_t kNodeInfoApp = 4;
+constexpr std::uint32_t kTelemetryApp = 67;
 
 }  // namespace
 
@@ -144,7 +148,16 @@ bool MeshtasticWorker::sendText(const std::string& channelName, const std::strin
         return false;
     }
     std::lock_guard<std::mutex> lock(outgoingMutex_);
-    outgoingQueue_.push_back({channelName, text});
+    outgoingQueue_.push_back({channelName, text, PacketHeader::kBroadcast});
+    return true;
+}
+
+bool MeshtasticWorker::sendDirectText(std::uint32_t nodeId, const std::string& channelName, const std::string& text) {
+    if (findChannel(channelName, channelsSnapshot()) == nullptr) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(outgoingMutex_);
+    outgoingQueue_.push_back({channelName, text, nodeId});
     return true;
 }
 
@@ -206,6 +219,17 @@ void MeshtasticWorker::run() {
     // in the past that the first run() iteration sends immediately.
     constexpr auto kNodeInfoInterval = 15min;
     auto lastNodeInfo = std::chrono::steady_clock::now() - kNodeInfoInterval;
+    // Same immediate-then-periodic pattern as NodeInfo above. Position only
+    // ever fires when fixedPositionEnabled is set (see sendPosition) --
+    // there's no GPS on this hardware, so without a manually-entered
+    // position there's nothing honest to broadcast. 30min for telemetry
+    // matches real Meshtastic firmware's own default device-metrics
+    // interval (longer than NodeInfo/position since it changes more
+    // slowly).
+    constexpr auto kPositionInterval = 15min;
+    auto lastPosition = std::chrono::steady_clock::now() - kPositionInterval;
+    constexpr auto kTelemetryInterval = 30min;
+    auto lastTelemetry = std::chrono::steady_clock::now() - kTelemetryInterval;
 
     while (running_) {
         bool sentSomething = false;
@@ -220,6 +244,14 @@ void MeshtasticWorker::run() {
         if (now - lastNodeInfo >= kNodeInfoInterval) {
             sendNodeInfo();
             lastNodeInfo = now;
+        }
+        if (settings_.fixedPositionEnabled && now - lastPosition >= kPositionInterval) {
+            sendPosition();
+            lastPosition = now;
+        }
+        if (now - lastTelemetry >= kTelemetryInterval) {
+            sendTelemetry();
+            lastTelemetry = now;
         }
         pollIncoming();
         std::this_thread::sleep_for(100ms);
@@ -246,10 +278,10 @@ void MeshtasticWorker::sendNext() {
     }
 
     const std::uint32_t packetId = randomU32();
-    auto frame = cardmesh::mesh::encodePacket(settings_.loraNodeNum, PacketHeader::kBroadcast, packetId, *channel,
+    auto frame = cardmesh::mesh::encodePacket(settings_.loraNodeNum, outgoing.toNode, packetId, *channel,
                                               /*TEXT_MESSAGE_APP=*/1,
                                               reinterpret_cast<const std::uint8_t*>(outgoing.text.data()),
-                                              outgoing.text.size());
+                                              outgoing.text.size(), settings_.hopLimit);
 
     const bool sent = radio_.send(frame.data(), frame.size());
     radio_.startReceive();
@@ -258,7 +290,7 @@ void MeshtasticWorker::sendNext() {
         LoraMessageEntry entry;
         entry.channelName = outgoing.channelName;
         entry.fromNode = settings_.loraNodeNum;
-        entry.toNode = PacketHeader::kBroadcast;
+        entry.toNode = outgoing.toNode;
         entry.text = outgoing.text;
         entry.timestamp = static_cast<std::int64_t>(std::time(nullptr));
         entry.outgoing = true;
@@ -290,7 +322,58 @@ void MeshtasticWorker::sendNodeInfo() {
 
     const std::uint32_t packetId = randomU32();
     auto frame = cardmesh::mesh::encodePacket(settings_.loraNodeNum, PacketHeader::kBroadcast, packetId, channel,
-                                              kNodeInfoApp, payload.data(), payload.size());
+                                              kNodeInfoApp, payload.data(), payload.size(), settings_.hopLimit);
+
+    radio_.send(frame.data(), frame.size());
+    radio_.startReceive();
+}
+
+void MeshtasticWorker::sendPosition() {
+    const auto channels = channelsSnapshot();
+    if (channels.empty()) {
+        return;
+    }
+    const KnownChannel& channel = channels.back();  // Primary, same as sendNodeInfo()
+
+    const std::vector<std::uint8_t> payload =
+        cardmesh::mesh::pb::encodePosition(settings_.fixedLatitude, settings_.fixedLongitude);
+
+    const std::uint32_t packetId = randomU32();
+    auto frame = cardmesh::mesh::encodePacket(settings_.loraNodeNum, PacketHeader::kBroadcast, packetId, channel,
+                                              kPositionApp, payload.data(), payload.size(), settings_.hopLimit);
+
+    radio_.send(frame.data(), frame.size());
+    radio_.startReceive();
+}
+
+void MeshtasticWorker::sendTelemetry() {
+    const auto channels = channelsSnapshot();
+    if (channels.empty()) {
+        return;
+    }
+    const KnownChannel& channel = channels.back();  // Primary, same as sendNodeInfo()
+
+    // Only reports what this hardware can actually read (see
+    // HardwareStatus.h) -- voltage/channel_utilization/air_util_tx have no
+    // real source here and are left unset rather than fabricated (see
+    // pb::TelemetryMessage).
+    cardmesh::mesh::pb::TelemetryMessage telemetry;
+    const cardmesh::hardware::BatteryStatus battery = cardmesh::hardware::readBatteryStatus();
+    if (battery.percent >= 0) {
+        telemetry.hasBatteryLevel = true;
+        telemetry.batteryLevel = static_cast<std::uint32_t>(battery.percent);
+    }
+    telemetry.hasUptimeSeconds = true;
+    telemetry.uptimeSeconds = static_cast<std::uint32_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - startTime_).count());
+    const std::vector<std::uint8_t> payload = cardmesh::mesh::pb::encodeTelemetry(telemetry);
+    if (payload.empty()) {
+        return;
+    }
+
+    const std::uint32_t packetId = randomU32();
+    auto frame = cardmesh::mesh::encodePacket(settings_.loraNodeNum, PacketHeader::kBroadcast, packetId, channel,
+                                              kTelemetryApp, payload.data(), payload.size(), settings_.hopLimit);
 
     radio_.send(frame.data(), frame.size());
     radio_.startReceive();
@@ -326,9 +409,6 @@ void MeshtasticWorker::publishNodesSnapshot() {
 }
 
 void MeshtasticWorker::handleDecodedPacket(const DecodedPacket& decoded, float rssi, float snr) {
-    constexpr std::uint32_t kTextMessageApp = 1;
-    constexpr std::uint32_t kPositionApp = 3;
-
     // Every decoded packet, regardless of portnum, proves this node is
     // reachable right now -- tracked here rather than only in the Position
     // branch below so a node that only ever sends text still shows up in
@@ -375,6 +455,18 @@ void MeshtasticWorker::handleDecodedPacket(const DecodedPacket& decoded, float r
                 current.push_back(nodeEntry);
             }
             mapModel_.replaceSourceNodes(MapNodeSource::DirectLora, std::move(current));
+        }
+    } else if (decoded.data.portnum == kTelemetryApp) {
+        cardmesh::mesh::pb::TelemetryMessage telemetry;
+        if (cardmesh::mesh::pb::decodeTelemetry(decoded.data.payload.data(), decoded.data.payload.size(),
+                                                telemetry)) {
+            LoraNodeEntry& node = heardNodes_[decoded.header.from];
+            if (telemetry.hasBatteryLevel) {
+                node.batteryPercent = static_cast<int>(telemetry.batteryLevel);
+            }
+            if (telemetry.hasUptimeSeconds) {
+                node.uptimeSeconds = static_cast<std::int64_t>(telemetry.uptimeSeconds);
+            }
         }
     }
 

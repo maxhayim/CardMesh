@@ -4,9 +4,12 @@
 #include <chrono>
 #include <cstdio>
 #include <ctime>
+#include <fstream>
 #include <iterator>
+#include <random>
 #include <sstream>
 
+#include "mesh/Ed25519.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshCoreCrypto.h"
 #include "mesh/MeshCorePacketCodec.h"
@@ -16,6 +19,63 @@ namespace cardmesh::ui {
 namespace {
 
 using cardmesh::mesh::KnownMeshCoreChannel;
+using cardmesh::mesh::LoraRegion;
+
+// Real MeshCore community-suggested radio presets (api.meshcore.nz/api/v1/
+// config, config.suggested_radio_settings.entries, checked 2026-12-16) --
+// NOT Meshtastic's region table (see the long comment on frequencyMhz
+// below for why that was already tried and failed on real hardware).
+// Deliberately only covers LoraRegion values with a real, unambiguous
+// documented MeshCore preset:
+//   - US: "USA" (910.525/SF7/BW62.5/CR5) -- matches the previous hardcoded
+//     default exactly, so existing US deployments see no change.
+//   - Eu433: "EU 433MHz (Narrow)" (433.650/SF8/BW62.5/CR8).
+//   - Eu868: "EU/UK (Narrow)" (869.618/SF8/BW62.5/CR8) -- the general
+//     EU/UK entry, not one of the several single-country variants
+//     (Netherlands/Portugal/Hungary/Slovakia/Switzerland/Czech Republic)
+//     the API also lists, which are too specific to pick among blindly.
+//   - Thailand: "Thailand" (921.0/SF7/BW62.5/CR5).
+//   - Singapore923 (the region GitHub issue #6 asked about, for
+//     Indonesia's 920-923MHz allocation): MeshCore has no "Singapore" or
+//     "Indonesia" preset at all. Reusing the "Thailand" preset instead --
+//     921.0MHz falls inside both bands' allocation, and it's the nearest
+//     real documented preset, not an invented one -- but this is a
+//     reasoned substitution, not an official entry for this region.
+//   - Brazil902: "Brazil" (923.125/SF8/BW62.5/CR8).
+// Australia/NZ (LoraRegion::Anz/Anz433/NewZealand865) are deliberately
+// EXCLUDED even though the API lists several Australia/NZ presets --
+// there are 5 Australia variants and 2 NZ variants with meaningfully
+// different SF/BW/CR, and picking the wrong one risks repeating the exact
+// "total silence" failure the US/Canada preset comment below describes.
+// Every other region falls back to the "USA" preset (kDefaultPreset),
+// unchanged from CardMesh's previous always-US behavior for them -- a
+// fallback, not a guess at that region's real preset.
+struct MeshCoreRegionPreset {
+    float frequencyMhz;
+    float bandwidthKhz;
+    int spreadingFactor;
+    int codingRate;
+};
+
+constexpr MeshCoreRegionPreset kDefaultPreset{910.525f, 62.5f, 7, 5};  // "USA"
+
+MeshCoreRegionPreset meshCoreRegionPreset(LoraRegion region) {
+    switch (region) {
+        case LoraRegion::US:
+            return kDefaultPreset;
+        case LoraRegion::Eu433:
+            return MeshCoreRegionPreset{433.650f, 62.5f, 8, 8};
+        case LoraRegion::Eu868:
+            return MeshCoreRegionPreset{869.618f, 62.5f, 8, 8};
+        case LoraRegion::Thailand:
+        case LoraRegion::Singapore923:
+            return MeshCoreRegionPreset{921.0f, 62.5f, 7, 5};
+        case LoraRegion::Brazil902:
+            return MeshCoreRegionPreset{923.125f, 62.5f, 8, 8};
+        default:
+            return kDefaultPreset;
+    }
+}
 
 // See MeshtasticWorker.cpp's identical helpers.
 long long nowMs() {
@@ -34,6 +94,51 @@ std::string threadTag() {
     std::ostringstream oss;
     oss << std::this_thread::get_id();
     return oss.str();
+}
+
+// Prefers /dev/urandom (the real Linux CSPRNG) for identity key material --
+// unlike loraNodeNum (just a wire-protocol address, not a secret), this
+// seed is an actual Ed25519 private key, so std::random_device's
+// implementation-defined quality isn't good enough by itself. Falls back
+// to mt19937 (same approach as MeshtasticWorker's randomU32) only if
+// /dev/urandom can't be opened at all.
+void fillRandomBytes(std::uint8_t* out, std::size_t length) {
+    std::ifstream urandom("/dev/urandom", std::ios::binary);
+    if (urandom) {
+        urandom.read(reinterpret_cast<char*>(out), static_cast<std::streamsize>(length));
+        if (static_cast<std::size_t>(urandom.gcount()) == length) {
+            return;
+        }
+    }
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dist(0, 255);
+    for (std::size_t i = 0; i < length; ++i) {
+        out[i] = static_cast<std::uint8_t>(dist(gen));
+    }
+}
+
+std::string hexEncode(const std::uint8_t* data, std::size_t length) {
+    static const char* kHexDigits = "0123456789abcdef";
+    std::string out;
+    out.reserve(length * 2);
+    for (std::size_t i = 0; i < length; ++i) {
+        out += kHexDigits[data[i] >> 4];
+        out += kHexDigits[data[i] & 0x0F];
+    }
+    return out;
+}
+
+int hexNibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return c - 'A' + 10;
+}
+
+void hexDecode32(const std::string& hex, std::uint8_t out[32]) {
+    for (int i = 0; i < 32; ++i) {
+        out[i] = static_cast<std::uint8_t>((hexNibble(hex[i * 2]) << 4) | hexNibble(hex[i * 2 + 1]));
+    }
 }
 
 KnownMeshCoreChannel makePublicChannel() {
@@ -73,6 +178,7 @@ void MeshCoreWorker::start() {
         return;
     }
     std::fprintf(stderr, "[worker %6lldms t=%s] MeshCoreWorker::start()\n", nowMs(), threadTag().c_str());
+    ensureIdentity();
     // See MeshtasticWorker::start() -- run() can finish and clear running_
     // on its own without stop() ever being called, leaving thread_ still
     // joinable; move-assigning a new thread into it would then call
@@ -111,6 +217,22 @@ bool MeshCoreWorker::sendText(const std::string& channelName, const std::string&
     return true;
 }
 
+bool MeshCoreWorker::sendDirectText(const std::string& contactName, const std::string& text) {
+    for (const auto& contact : settings_.meshCoreContacts) {
+        if (contact.name != contactName || contact.publicKeyHex.size() != 64) {
+            continue;
+        }
+        OutgoingDirectMessage outgoing;
+        hexDecode32(contact.publicKeyHex, outgoing.peerPublicKey);
+        outgoing.contactName = contactName;
+        outgoing.text = text;
+        std::lock_guard<std::mutex> lock(outgoingMutex_);
+        outgoingDirectQueue_.push_back(std::move(outgoing));
+        return true;
+    }
+    return false;
+}
+
 std::vector<KnownMeshCoreChannel> MeshCoreWorker::channelsSnapshot() {
     std::lock_guard<std::mutex> lock(channelsMutex_);
     return channels_;
@@ -137,28 +259,49 @@ const KnownMeshCoreChannel* MeshCoreWorker::findChannel(const std::string& name,
 // This device's MeshCore display name: user-configurable
 // (settings.meshCoreDeviceName -- a separate setting from Meshtastic's
 // ownerShortName/ownerLongName, see Settings.h) with a fallback to the
-// project's original hardcoded default, matching its planned
-// device-naming convention (Meshtastic device: "MTMX CP0M5", MeshCore
-// device: "MCMX CP0M5").
+// project's original hardcoded default.
 std::string MeshCoreWorker::deviceName() const {
-    return settings_.meshCoreDeviceName.empty() ? "MCMX CP0M5" : settings_.meshCoreDeviceName;
+    return settings_.meshCoreDeviceName.empty() ? "CP0M5" : settings_.meshCoreDeviceName;
+}
+
+void MeshCoreWorker::ensureIdentity() {
+    if (settings_.meshCoreIdentitySeedHex.size() == 64) {
+        hexDecode32(settings_.meshCoreIdentitySeedHex, identitySeed_);
+    } else {
+        fillRandomBytes(identitySeed_, 32);
+        settings_.meshCoreIdentitySeedHex = hexEncode(identitySeed_, 32);
+        storage::Settings::save(settings_);
+    }
+    cardmesh::mesh::ed25519CreateKeypair(identitySeed_, identityPublicKey_);
 }
 
 void MeshCoreWorker::run() {
     using namespace std::chrono_literals;
 
     cardmesh::lora::RadioParams params;
-    // MeshCore has no published per-region frequency table of its own (its
-    // upstream platformio.ini default is 869.618MHz/BW62.5, specific to one
-    // board, not a region plan) -- reuse whichever frequency the user
-    // selected for the shared region setting instead, same as Meshtastic's.
-    params.frequencyMhz = cardmesh::mesh::loraRegionPrimaryFrequencyMhz(settings_.loraRegion);
-    params.bandwidthKhz = 250.0f;          // LORA_BW
-    params.spreadingFactor = 10;           // LORA_SF
-    params.codingRate = 5;                 // LORA_CR
-    params.syncWord = 0x12;                // RADIOLIB_SX126X_SYNC_WORD_PRIVATE
-    params.outputPowerDbm = 20;            // LORA_TX_POWER
-    params.preambleSymbols = 16;           // companion_radio's begin() call
+    // MeshCore has no firmware-enforced per-region table -- its app-side
+    // "preset" system (community-suggested settings served from
+    // api.meshcore.nz/api/v1/config) lets each node pick one by hand, and
+    // the firmware's own hardcoded build default (platformio.ini:
+    // LORA_FREQ=869.618/LORA_BW=62.5/LORA_SF=8) is EU-only besides. An
+    // earlier version of this code reused Meshtastic's region-frequency
+    // math instead (a 250kHz-wide slot in the US915 band) -- a guess that
+    // was never actually validated against a real MeshCore device until a
+    // cross-device test failed to receive anything (the bandwidth alone,
+    // 62.5kHz vs. that 250kHz, was wide enough to explain total silence on
+    // its own). That regression is why meshCoreRegionPreset() above only
+    // covers regions with a real, unambiguous documented preset instead of
+    // computing one -- every other region still falls back to the exact
+    // "USA" values this code previously hardcoded unconditionally, now
+    // actually wired to settings_.loraRegion instead of ignoring it.
+    const MeshCoreRegionPreset preset = meshCoreRegionPreset(settings_.loraRegion);
+    params.frequencyMhz = preset.frequencyMhz;
+    params.bandwidthKhz = preset.bandwidthKhz;
+    params.spreadingFactor = preset.spreadingFactor;
+    params.codingRate = preset.codingRate;
+    params.syncWord = 0x12;                // RADIOLIB_SX126X_SYNC_WORD_PRIVATE -- unverified against real MeshCore, unchanged
+    params.outputPowerDbm = 20;            // LORA_TX_POWER -- unverified against real MeshCore, unchanged
+    params.preambleSymbols = 16;           // companion_radio's begin() call -- unverified against real MeshCore, unchanged
     params.tcxoVoltage = 3.0f;
     params.currentLimitMa = 140.0f;
 
@@ -176,6 +319,13 @@ void MeshCoreWorker::run() {
     }
     radio_.startReceive();
 
+    // Broadcast this node's identity (PAYLOAD_TYPE_ADVERT) right away and
+    // then periodically, same cadence and reasoning as MeshtasticWorker's
+    // NodeInfo broadcast -- without it, this device never announces its
+    // MeshCore public key to the mesh at all.
+    constexpr auto kAdvertInterval = 15min;
+    auto lastAdvert = std::chrono::steady_clock::now() - kAdvertInterval;
+
     while (running_) {
         bool sentSomething = false;
         {
@@ -185,11 +335,33 @@ void MeshCoreWorker::run() {
         if (sentSomething) {
             sendNext();
         }
+        bool sentDirect = false;
+        {
+            std::lock_guard<std::mutex> lock(outgoingMutex_);
+            sentDirect = !outgoingDirectQueue_.empty();
+        }
+        if (sentDirect) {
+            sendNextDirect();
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (!suppressAdvert_ && settings_.meshCoreAutoAdvert && now - lastAdvert >= kAdvertInterval) {
+            sendAdvert();
+            lastAdvert = now;
+        }
         pollIncoming();
         std::this_thread::sleep_for(100ms);
     }
 
     radio_.shutdown();
+}
+
+void MeshCoreWorker::sendAdvert() {
+    const auto timestamp = static_cast<std::uint32_t>(std::time(nullptr));
+    const auto payload =
+        cardmesh::mesh::encodeMeshCoreAdvert(identityPublicKey_, identitySeed_, timestamp, deviceName());
+    const auto frame = cardmesh::mesh::encodeMeshCoreFloodPacket(cardmesh::mesh::kMeshCorePayloadTypeAdvert, payload);
+    radio_.send(frame.data(), frame.size());
+    radio_.startReceive();
 }
 
 void MeshCoreWorker::sendNext() {
@@ -231,6 +403,37 @@ void MeshCoreWorker::sendNext() {
     }
 }
 
+void MeshCoreWorker::sendNextDirect() {
+    OutgoingDirectMessage outgoing;
+    {
+        std::lock_guard<std::mutex> lock(outgoingMutex_);
+        if (outgoingDirectQueue_.empty()) {
+            return;
+        }
+        outgoing = outgoingDirectQueue_.front();
+        outgoingDirectQueue_.pop_front();
+    }
+
+    const auto timestamp = static_cast<std::uint32_t>(std::time(nullptr));
+    const auto payload = cardmesh::mesh::encodeMeshCoreDirectText(outgoing.peerPublicKey, identitySeed_,
+                                                                    identityPublicKey_, outgoing.text, timestamp);
+    const auto frame = cardmesh::mesh::encodeMeshCoreFloodPacket(cardmesh::mesh::kMeshCorePayloadTypeTxtMsg, payload);
+
+    const bool sent = radio_.send(frame.data(), frame.size());
+    radio_.startReceive();
+
+    if (sent) {
+        MeshCoreMessageEntry entry;
+        entry.senderName = deviceName();  // "from" for our own outgoing entry, same convention as sendNext()
+        entry.text = outgoing.text;
+        entry.timestamp = static_cast<std::int64_t>(timestamp);
+        entry.outgoing = true;
+
+        std::lock_guard<std::mutex> lock(messages_.mutex);
+        messages_.messages.push_back(std::move(entry));
+    }
+}
+
 void MeshCoreWorker::pollIncoming() {
     std::vector<std::uint8_t> packet;
     float rssi = 0.0f;
@@ -243,8 +446,54 @@ void MeshCoreWorker::pollIncoming() {
     if (!cardmesh::mesh::decodeMeshCoreRawPacket(packet.data(), packet.size(), raw)) {
         return;
     }
+    if (raw.payloadType() == cardmesh::mesh::kMeshCorePayloadTypeTxtMsg) {
+        // Try every known contact's public key -- decodeMeshCoreDirectText
+        // rejects on a mismatched dest/src hash byte before attempting the
+        // MAC/decrypt, same cheap-reject shape as the GRP_TXT path below.
+        cardmesh::mesh::DecodedMeshCoreDirectText decoded;
+        std::string senderName;
+        bool matched = false;
+        for (const auto& contact : settings_.meshCoreContacts) {
+            if (contact.publicKeyHex.size() != 64) {
+                continue;
+            }
+            std::uint8_t peerKey[32];
+            hexDecode32(contact.publicKeyHex, peerKey);
+            if (cardmesh::mesh::decodeMeshCoreDirectText(peerKey, identitySeed_, identityPublicKey_, raw.payload.data(),
+                                                          raw.payload.size(), decoded)) {
+                matched = true;
+                senderName = contact.name;
+                break;
+            }
+        }
+        if (!matched) {
+            return;  // not addressed to us, or from an unknown contact
+        }
+
+        MeshCoreMessageEntry entry;
+        entry.senderName = senderName;
+        entry.text = decoded.text;
+        entry.timestamp = static_cast<std::int64_t>(decoded.timestamp);
+        entry.outgoing = false;
+        entry.rssi = rssi;
+        entry.snr = snr;
+
+        {
+            MeshCoreNodeEntry& node = heardSenders_[entry.senderName];
+            node.senderName = entry.senderName;
+            node.lastHeardAt = entry.timestamp;
+            node.rssi = rssi;
+            node.snr = snr;
+        }
+        {
+            std::lock_guard<std::mutex> lock(messages_.mutex);
+            messages_.messages.push_back(entry);
+        }
+        publishNodesSnapshot();
+        return;
+    }
     if (raw.payloadType() != cardmesh::mesh::kMeshCorePayloadTypeGrpTxt) {
-        return;  // not a channel text message; ignore (DMs, adverts, acks, etc. not yet supported)
+        return;  // not a channel/direct text message; ignore (adverts, acks, etc. not yet supported)
     }
 
     // Try every known channel's secret -- decodeMeshCoreGroupText rejects

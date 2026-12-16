@@ -48,4 +48,55 @@ struct DecodedMeshCoreGroupText {
 bool decodeMeshCoreGroupText(const std::uint8_t secret[16], const std::uint8_t* payload, std::size_t payloadLen,
                               DecodedMeshCoreGroupText& out);
 
+// Real MeshCore firmware's node-type nibble (helpers/AdvertDataHelpers.h's
+// ADV_TYPE_*) -- CardMesh only ever advertises as a chat node (a phone-like
+// companion client, not a repeater/room/sensor).
+constexpr std::uint8_t kMeshCoreAdvTypeChat = 1;
+
+// Builds a PAYLOAD_TYPE_ADVERT payload (meshcore-dev/MeshCore's Mesh.cpp
+// createAdvert / Identity.cpp): [pubkey:32][timestamp:4 LE][Ed25519
+// signature:64][app_data]. app_data is [flags:1][name, if ADV_NAME_MASK
+// set] -- no lat/lon (this device has no GPS). The signed message is
+// pubkey || timestamp || app_data, exactly, with no prefix -- matches the
+// real firmware's source (see Identity.cpp's sign() call). `seed` is the
+// 32-byte Ed25519 private identity seed (see
+// storage::AppSettings::meshCoreIdentitySeedHex) -- never logged or sent
+// anywhere; only its derived `publicKey` goes over the air.
+std::vector<std::uint8_t> encodeMeshCoreAdvert(const std::uint8_t publicKey[32], const std::uint8_t seed[32],
+                                                std::uint32_t timestamp, const std::string& name);
+
+// Builds a direct (1:1, non-group) TXT_MSG payload (meshcore-dev/MeshCore's
+// Mesh::createDatagram, payload type 0x02): [dest_hash:1][src_hash:1]
+// [MAC:2][ciphertext]. dest_hash/src_hash are each party's public key's
+// first byte -- how a receiver picks which known contact to try decrypting
+// with. The shared secret (ed25519KeyExchange, see Ed25519.h) is used
+// exactly like a GRP_TXT channel secret: first 16 bytes as the AES-128-ECB
+// key, all 32 bytes as the HMAC-SHA256 key, truncated to a 2-byte MAC
+// (Utils::encryptThenMAC/MACThenDecrypt in the real firmware). Plaintext
+// is timestamp(4 LE) + flags(1, 0x00 for plain text/attempt 0) + the raw
+// message text + a 0x00 terminator, zero-padded to a 16-byte boundary (not
+// PKCS7) -- same shape as encodeMeshCoreGroupText's plaintext, just without
+// the "<senderName>: " prefix (the recipient already knows who this is
+// from the contact that decrypted it). `mySeed`/`myPublicKey` are this
+// node's own identity; `peerPublicKey` is the contact's.
+std::vector<std::uint8_t> encodeMeshCoreDirectText(const std::uint8_t peerPublicKey[32], const std::uint8_t mySeed[32],
+                                                    const std::uint8_t myPublicKey[32], const std::string& text,
+                                                    std::uint32_t timestamp);
+
+struct DecodedMeshCoreDirectText {
+    std::uint32_t timestamp = 0;
+    std::string text;
+};
+
+// Inverse of encodeMeshCoreDirectText: checks dest_hash matches our own
+// public key's first byte, MAC-verifies, then decrypts. Returns false on
+// any mismatch/malformed structure/non-plain-text message -- same
+// "never throws, just rejects" contract as decodeMeshCoreGroupText.
+// `peerPublicKey` is whichever known contact's key the caller is trying
+// (the caller must loop over contacts matching the packet's src_hash
+// byte, same as real MeshCore's Mesh::onRecvPacket).
+bool decodeMeshCoreDirectText(const std::uint8_t peerPublicKey[32], const std::uint8_t mySeed[32],
+                               const std::uint8_t myPublicKey[32], const std::uint8_t* payload, std::size_t payloadLen,
+                               DecodedMeshCoreDirectText& out);
+
 }  // namespace cardmesh::mesh

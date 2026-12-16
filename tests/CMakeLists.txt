@@ -25,3 +25,11 @@ add_test(NAME update_checker COMMAND test_update_checker)
 add_executable(test_hardware_status test_hardware_status.cpp)
 target_link_libraries(test_hardware_status PRIVATE cardmesh_core)
 add_test(NAME hardware_status COMMAND test_hardware_status)
+
+add_executable(test_ed25519 test_ed25519.cpp)
+target_link_libraries(test_ed25519 PRIVATE cardmesh_core)
+add_test(NAME ed25519 COMMAND test_ed25519)
+
+add_executable(test_meshcore_crypto test_meshcore_crypto.cpp)
+target_link_libraries(test_meshcore_crypto PRIVATE cardmesh_core)
+add_test(NAME meshcore_crypto COMMAND test_meshcore_crypto)

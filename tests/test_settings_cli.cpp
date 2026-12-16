@@ -55,6 +55,36 @@ CARDMESH_TEST_MAIN_BEGIN()
                                     "this meshcore device name is far too long to fit", error));
     CARDMESH_CHECK(!error.empty());
 
+    CARDMESH_CHECK(settingsCliSet(settings, "meshCoreIdentitySeedHex",
+                                    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "meshCoreIdentitySeedHex") ==
+                    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+
+    // meshCorePublicKey is derived from meshCoreIdentitySeedHex, not a real
+    // field -- readable (hex-encoded 32-byte key, so 64 chars) but rejects
+    // direct writes.
+    {
+        const auto pubKey = settingsCliGet(settings, "meshCorePublicKey");
+        CARDMESH_CHECK(pubKey.has_value());
+        if (pubKey.has_value()) {
+            CARDMESH_CHECK(pubKey->size() == 64);
+        }
+    }
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "meshCorePublicKey", "00", error));
+    CARDMESH_CHECK(!error.empty());
+
+    // Wrong-length seed: rejected, not silently coerced.
+    error.clear();
+    CARDMESH_CHECK(!settingsCliSet(settings, "meshCoreIdentitySeedHex", "deadbeef", error));
+    CARDMESH_CHECK(!error.empty());
+
+    // Empty is valid too -- resets to "not generated yet" (MeshCoreWorker
+    // regenerates on its next start()).
+    CARDMESH_CHECK(settingsCliSet(settings, "meshCoreIdentitySeedHex", "", error));
+    CARDMESH_CHECK(settingsCliGet(settings, "meshCoreIdentitySeedHex") == "");
+    CARDMESH_CHECK(settingsCliGet(settings, "meshCorePublicKey") == "");  // nothing to derive from
+
     // Unknown key: rejected, settings left unchanged, error message set.
     error.clear();
     AppSettings before = settings;

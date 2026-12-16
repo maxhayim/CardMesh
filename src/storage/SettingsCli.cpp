@@ -2,8 +2,11 @@
 
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
+#include <cstdlib>
 
+#include "mesh/Ed25519.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/ModemPresets.h"
 
@@ -11,11 +14,18 @@ namespace cardmesh::storage {
 
 namespace {
 
-constexpr std::array<const char*, 14> kKeys = {
+constexpr std::array<const char*, 22> kKeys = {
     "server",          "port",         "https",      "token",     "preferredSource", "tileServerTemplate",
     "autoUpdateCheck", "loraNodeNum",  "homeScreenIsDashboard",    "loraRegion",      "modemPreset",
-    "ownerShortName",  "ownerLongName", "meshCoreDeviceName",
+    "ownerShortName",  "ownerLongName", "meshCoreDeviceName", "meshCoreIdentitySeedHex",
+    "meshtasticEnabled", "meshCoreEnabled", "meshCoreAutoAdvert",
+    "hopLimit", "fixedPositionEnabled", "fixedLatitude", "fixedLongitude",
 };
+// "meshCorePublicKey" is deliberately NOT in kKeys (so it's not listed by
+// --list and not exercised by the generic get/set round-trip test below) --
+// it's a read-only value derived from meshCoreIdentitySeedHex, not an
+// independent setting. Still reachable directly via `--get
+// meshCorePublicKey`, which is the whole point of adding it.
 
 // Real Meshtastic's own User protobuf limits (mesh.proto's nanopb
 // max_size), so a name this device sends in a NodeInfo broadcast can't
@@ -48,7 +58,63 @@ bool parseInteger(const std::string& value, T& out) {
     return result.ec == std::errc{} && result.ptr == value.data() + value.size();
 }
 
+// Not std::from_chars<double> -- unlike the integer overload above, the
+// floating-point overload isn't reliably available across the libstdc++
+// versions this cross-compiles against, so this uses strtod instead.
+bool parseDouble(const std::string& value, double& out) {
+    if (value.empty()) {
+        return false;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const double parsed = std::strtod(value.c_str(), &end);
+    if (end != value.c_str() + value.size() || errno == ERANGE) {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
 std::string boolToString(bool value) { return value ? "true" : "false"; }
+
+bool isHexChar(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+// Empty is valid too -- that's how meshCoreIdentitySeedHex gets reset back
+// to "not generated yet" (MeshCoreWorker::ensureIdentity regenerates on the
+// next start()).
+bool isValidHexSeed(const std::string& value) {
+    if (value.empty()) return true;
+    if (value.size() != 64) return false;
+    for (char c : value) {
+        if (!isHexChar(c)) return false;
+    }
+    return true;
+}
+
+int hexNibble(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return c - 'A' + 10;
+}
+
+void hexDecode32(const std::string& hex, std::uint8_t out[32]) {
+    for (int i = 0; i < 32; ++i) {
+        out[i] = static_cast<std::uint8_t>((hexNibble(hex[i * 2]) << 4) | hexNibble(hex[i * 2 + 1]));
+    }
+}
+
+std::string hexEncode(const std::uint8_t* data, std::size_t length) {
+    static const char* kHexDigits = "0123456789abcdef";
+    std::string out;
+    out.reserve(length * 2);
+    for (std::size_t i = 0; i < length; ++i) {
+        out += kHexDigits[data[i] >> 4];
+        out += kHexDigits[data[i] & 0x0F];
+    }
+    return out;
+}
 
 }  // namespace
 
@@ -135,6 +201,64 @@ bool settingsCliSet(AppSettings& settings, const std::string& key, const std::st
             return false;
         }
         settings.meshCoreDeviceName = value;
+    } else if (key == "meshCoreIdentitySeedHex") {
+        if (!isValidHexSeed(value)) {
+            error = "meshCoreIdentitySeedHex must be empty (to regenerate) or exactly 64 hex characters";
+            return false;
+        }
+        settings.meshCoreIdentitySeedHex = value;
+    } else if (key == "meshCorePublicKey") {
+        error = "meshCorePublicKey is derived from meshCoreIdentitySeedHex, not directly settable";
+        return false;
+    } else if (key == "meshtasticEnabled") {
+        bool enabled = false;
+        if (!parseBool(value, enabled)) {
+            error = "meshtasticEnabled must be true/false";
+            return false;
+        }
+        settings.meshtasticEnabled = enabled;
+    } else if (key == "meshCoreEnabled") {
+        bool enabled = false;
+        if (!parseBool(value, enabled)) {
+            error = "meshCoreEnabled must be true/false";
+            return false;
+        }
+        settings.meshCoreEnabled = enabled;
+    } else if (key == "meshCoreAutoAdvert") {
+        bool enabled = false;
+        if (!parseBool(value, enabled)) {
+            error = "meshCoreAutoAdvert must be true/false";
+            return false;
+        }
+        settings.meshCoreAutoAdvert = enabled;
+    } else if (key == "hopLimit") {
+        int hopLimit = 0;
+        if (!parseInteger(value, hopLimit) || hopLimit < 0 || hopLimit > 7) {
+            error = "hopLimit must be an integer from 0 to 7";
+            return false;
+        }
+        settings.hopLimit = static_cast<std::uint8_t>(hopLimit);
+    } else if (key == "fixedPositionEnabled") {
+        bool enabled = false;
+        if (!parseBool(value, enabled)) {
+            error = "fixedPositionEnabled must be true/false";
+            return false;
+        }
+        settings.fixedPositionEnabled = enabled;
+    } else if (key == "fixedLatitude") {
+        double latitude = 0.0;
+        if (!parseDouble(value, latitude) || latitude < -90.0 || latitude > 90.0) {
+            error = "fixedLatitude must be a number from -90 to 90";
+            return false;
+        }
+        settings.fixedLatitude = latitude;
+    } else if (key == "fixedLongitude") {
+        double longitude = 0.0;
+        if (!parseDouble(value, longitude) || longitude < -180.0 || longitude > 180.0) {
+            error = "fixedLongitude must be a number from -180 to 180";
+            return false;
+        }
+        settings.fixedLongitude = longitude;
     } else {
         error = "unknown setting \"" + key + "\"";
         return false;
@@ -157,6 +281,24 @@ std::optional<std::string> settingsCliGet(const AppSettings& settings, const std
     if (key == "ownerShortName") return settings.ownerShortName;
     if (key == "ownerLongName") return settings.ownerLongName;
     if (key == "meshCoreDeviceName") return settings.meshCoreDeviceName;
+    if (key == "meshtasticEnabled") return boolToString(settings.meshtasticEnabled);
+    if (key == "meshCoreEnabled") return boolToString(settings.meshCoreEnabled);
+    if (key == "meshCoreAutoAdvert") return boolToString(settings.meshCoreAutoAdvert);
+    if (key == "hopLimit") return std::to_string(settings.hopLimit);
+    if (key == "fixedPositionEnabled") return boolToString(settings.fixedPositionEnabled);
+    if (key == "fixedLatitude") return std::to_string(settings.fixedLatitude);
+    if (key == "fixedLongitude") return std::to_string(settings.fixedLongitude);
+    if (key == "meshCoreIdentitySeedHex") return settings.meshCoreIdentitySeedHex;
+    if (key == "meshCorePublicKey") {
+        if (settings.meshCoreIdentitySeedHex.size() != 64) {
+            return std::string();  // not generated yet -- see MeshCoreWorker::ensureIdentity
+        }
+        std::uint8_t seed[32];
+        hexDecode32(settings.meshCoreIdentitySeedHex, seed);
+        std::uint8_t publicKey[32];
+        cardmesh::mesh::ed25519CreateKeypair(seed, publicKey);
+        return hexEncode(publicKey, 32);
+    }
     return std::nullopt;
 }
 

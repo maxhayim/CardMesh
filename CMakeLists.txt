@@ -14,8 +14,13 @@ add_library(cardmesh_core STATIC
     src/api/HttpClient.cpp
     src/api/MeshMonitorClient.cpp
     src/hardware/HardwareStatus.cpp
+    src/mesh/Aes.cpp
     src/mesh/LoraRegions.cpp
+    src/mesh/MeshCoreCrypto.cpp
     src/mesh/ModemPresets.cpp
+    src/mesh/Sha256.cpp
+    src/mesh/Sha512.cpp
+    src/mesh/Ed25519.cpp
     src/storage/Settings.cpp
     src/storage/SettingsCli.cpp
     src/storage/Database.cpp

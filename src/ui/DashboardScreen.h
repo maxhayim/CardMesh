@@ -1,8 +1,12 @@
 #pragma once
 
+#include <memory>
 #include <string>
 
 #include "DashboardModel.h"
+#include "Footer.h"
+#include "PagedHeader.h"
+#include "StatusRow.h"
 #include "lvgl.h"
 
 namespace cardmesh::ui {
@@ -36,9 +40,11 @@ private:
     // font has no emoji glyphs.
     lv_font_t* sourceLabelFont_ = nullptr;
 
+    std::unique_ptr<PagedHeader> pagedHeader_;
     lv_obj_t* statusDot_ = nullptr;
-    lv_obj_t* statusLabel_ = nullptr;
     lv_obj_t* sourceLabel_ = nullptr;
+    std::unique_ptr<StatusRow> statusRow_;
+    std::unique_ptr<Footer> footer_;
     lv_obj_t* nodesValue_ = nullptr;
     lv_obj_t* activeValue_ = nullptr;
     lv_obj_t* channelsValue_ = nullptr;

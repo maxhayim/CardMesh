@@ -47,6 +47,25 @@ std::optional<AppSettings> Settings::load(const std::string& path) {
         settings.ownerShortName = json.value("ownerShortName", "");
         settings.ownerLongName = json.value("ownerLongName", "");
         settings.meshCoreDeviceName = json.value("meshCoreDeviceName", "");
+        settings.meshtasticEnabled = json.value("meshtasticEnabled", AppSettings().meshtasticEnabled);
+        settings.meshCoreEnabled = json.value("meshCoreEnabled", AppSettings().meshCoreEnabled);
+        settings.meshCoreAutoAdvert = json.value("meshCoreAutoAdvert", AppSettings().meshCoreAutoAdvert);
+        settings.meshCoreIdentitySeedHex = json.value("meshCoreIdentitySeedHex", "");
+        settings.hopLimit = json.value("hopLimit", AppSettings().hopLimit);
+        if (settings.hopLimit > 7) {
+            settings.hopLimit = 7;
+        }
+        settings.fixedPositionEnabled = json.value("fixedPositionEnabled", AppSettings().fixedPositionEnabled);
+        settings.fixedLatitude = json.value("fixedLatitude", AppSettings().fixedLatitude);
+        settings.fixedLongitude = json.value("fixedLongitude", AppSettings().fixedLongitude);
+        if (json.contains("meshCoreContacts") && json["meshCoreContacts"].is_array()) {
+            for (const auto& entry : json["meshCoreContacts"]) {
+                MeshCoreContact contact;
+                contact.name = entry.value("name", "");
+                contact.publicKeyHex = entry.value("publicKeyHex", "");
+                settings.meshCoreContacts.push_back(contact);
+            }
+        }
         return settings;
     } catch (const nlohmann::json::exception&) {
         return std::nullopt;
@@ -77,6 +96,21 @@ bool Settings::save(const AppSettings& settings, const std::string& path) {
     json["ownerShortName"] = settings.ownerShortName;
     json["ownerLongName"] = settings.ownerLongName;
     json["meshCoreDeviceName"] = settings.meshCoreDeviceName;
+    json["meshtasticEnabled"] = settings.meshtasticEnabled;
+    json["meshCoreEnabled"] = settings.meshCoreEnabled;
+    json["meshCoreAutoAdvert"] = settings.meshCoreAutoAdvert;
+    json["meshCoreIdentitySeedHex"] = settings.meshCoreIdentitySeedHex;
+    json["hopLimit"] = settings.hopLimit;
+    json["fixedPositionEnabled"] = settings.fixedPositionEnabled;
+    json["fixedLatitude"] = settings.fixedLatitude;
+    json["fixedLongitude"] = settings.fixedLongitude;
+    {
+        nlohmann::json contacts = nlohmann::json::array();
+        for (const auto& contact : settings.meshCoreContacts) {
+            contacts.push_back({{"name", contact.name}, {"publicKeyHex", contact.publicKeyHex}});
+        }
+        json["meshCoreContacts"] = contacts;
+    }
 
     std::ofstream file(path, std::ios::trunc);
     if (!file.is_open()) {
