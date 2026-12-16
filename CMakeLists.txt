@@ -17,7 +17,12 @@ add_library(cardmesh_core STATIC
     src/mesh/Aes.cpp
     src/mesh/LoraRegions.cpp
     src/mesh/MeshCoreCrypto.cpp
+    src/mesh/MeshCorePacketCodec.cpp
+    src/mesh/MeshPacketCodec.cpp
+    src/mesh/MeshtasticCrypto.cpp
+    src/mesh/Protobuf.cpp
     src/mesh/ModemPresets.cpp
+    src/mesh/DeviceRole.cpp
     src/mesh/Sha256.cpp
     src/mesh/Sha512.cpp
     src/mesh/Ed25519.cpp

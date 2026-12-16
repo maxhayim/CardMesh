@@ -113,6 +113,7 @@ bool decodeMeshCoreGroupText(const std::uint8_t secret[16], const std::uint8_t* 
 }
 
 namespace {
+constexpr std::uint8_t kAdvLatLonMask = 0x10;
 constexpr std::uint8_t kAdvNameMask = 0x80;
 }  // namespace
 
@@ -216,13 +217,27 @@ bool decodeMeshCoreDirectText(const std::uint8_t peerPublicKey[32], const std::u
 }
 
 std::vector<std::uint8_t> encodeMeshCoreAdvert(const std::uint8_t publicKey[32], const std::uint8_t seed[32],
-                                                std::uint32_t timestamp, const std::string& name) {
+                                                std::uint32_t timestamp, const std::string& name, bool hasPosition,
+                                                double latitude, double longitude) {
     std::vector<std::uint8_t> appData;
-    std::uint8_t flags = kMeshCoreAdvTypeChat;  // low nibble: node type; no lat/lon bit set
+    std::uint8_t flags = kMeshCoreAdvTypeChat;  // low nibble: node type
+    if (hasPosition) {
+        flags |= kAdvLatLonMask;
+    }
     if (!name.empty()) {
         flags |= kAdvNameMask;
     }
     appData.push_back(flags);
+    if (hasPosition) {
+        const auto lat = static_cast<std::int32_t>(latitude * 1e6);
+        const auto lon = static_cast<std::int32_t>(longitude * 1e6);
+        for (int i = 0; i < 4; ++i) {
+            appData.push_back(static_cast<std::uint8_t>(static_cast<std::uint32_t>(lat) >> (8 * i)));
+        }
+        for (int i = 0; i < 4; ++i) {
+            appData.push_back(static_cast<std::uint8_t>(static_cast<std::uint32_t>(lon) >> (8 * i)));
+        }
+    }
     if (!name.empty()) {
         appData.insert(appData.end(), name.begin(), name.end());
     }
@@ -245,6 +260,61 @@ std::vector<std::uint8_t> encodeMeshCoreAdvert(const std::uint8_t publicKey[32],
     payloadOut.insert(payloadOut.end(), signature, signature + 64);
     payloadOut.insert(payloadOut.end(), appData.begin(), appData.end());
     return payloadOut;
+}
+
+bool decodeMeshCoreAdvert(const std::uint8_t* payload, std::size_t length, DecodedMeshCoreAdvert& out) {
+    constexpr std::size_t kFixedHeaderSize = 32 + 4 + 64;  // pubkey + timestamp + signature
+    if (length < kFixedHeaderSize) {
+        return false;
+    }
+    std::memcpy(out.publicKey, payload, 32);
+    out.timestamp = static_cast<std::uint32_t>(payload[32]) | (static_cast<std::uint32_t>(payload[33]) << 8) |
+                    (static_cast<std::uint32_t>(payload[34]) << 16) | (static_cast<std::uint32_t>(payload[35]) << 24);
+
+    std::size_t i = kFixedHeaderSize;
+    if (i >= length) {
+        out.hasPosition = false;
+        out.name.clear();
+        return true;  // advert with no app_data at all -- still a valid sighting
+    }
+    const std::uint8_t flags = payload[i];
+    ++i;
+
+    if ((flags & kAdvLatLonMask) != 0) {
+        if (i + 8 > length) {
+            return false;  // flag claims lat/lon but payload is truncated
+        }
+        std::uint32_t latBits = 0;
+        std::uint32_t lonBits = 0;
+        for (int b = 0; b < 4; ++b) {
+            latBits |= static_cast<std::uint32_t>(payload[i + b]) << (8 * b);
+        }
+        for (int b = 0; b < 4; ++b) {
+            lonBits |= static_cast<std::uint32_t>(payload[i + 4 + b]) << (8 * b);
+        }
+        out.latitude = static_cast<double>(static_cast<std::int32_t>(latBits)) / 1e6;
+        out.longitude = static_cast<double>(static_cast<std::int32_t>(lonBits)) / 1e6;
+        out.hasPosition = true;
+        i += 8;
+    }
+    constexpr std::uint8_t kAdvFeat1Mask = 0x20;
+    constexpr std::uint8_t kAdvFeat2Mask = 0x40;
+    if ((flags & kAdvFeat1Mask) != 0) {
+        if (i + 2 > length) {
+            return false;
+        }
+        i += 2;
+    }
+    if ((flags & kAdvFeat2Mask) != 0) {
+        if (i + 2 > length) {
+            return false;
+        }
+        i += 2;
+    }
+    if ((flags & kAdvNameMask) != 0 && i < length) {
+        out.name.assign(reinterpret_cast<const char*>(payload + i), length - i);
+    }
+    return true;
 }
 
 }  // namespace cardmesh::mesh

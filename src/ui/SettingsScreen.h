@@ -52,6 +52,11 @@ enum class SettingsField {
     MeshtasticNode,
     MeshtasticStatus,
     LoraRegion,
+    // Shared by both direct backends (see storage::AppSettings::deviceRole)
+    // -- whether this node only sends/receives its own traffic (Client) or
+    // also relays other nodes' packets (Router/Repeater). Listed here
+    // rather than duplicated in the MeshCore section below.
+    DeviceRole,
     ModemPreset,
     // Hop limit (storage::AppSettings::hopLimit) and fixed position
     // (fixedPositionEnabled/fixedLatitude/fixedLongitude) are Meshtastic-

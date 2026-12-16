@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.21] - 2026-12-16
+
+### Added (0.3.21)
+
+- **Device role** (`deviceRole`, Meshtastic tab -- shared by both direct
+  backends): Client (default, unchanged behavior), Router, or Repeater.
+  Router/Repeater now actually relay other nodes' packets instead of only
+  ever sending this device's own traffic -- real flood routing: decrements
+  Meshtastic's hop limit (or appends a hop to MeshCore's path) and
+  rebroadcasts, with a dedup cache so the same packet isn't relayed twice
+  and a short randomized delay before transmitting, same as real
+  firmware's collision-avoidance window. Meshtastic's NodeInfo broadcast
+  now also reports the real role value (Config.DeviceConfig.Role wire
+  format) so other Meshtastic apps show it correctly. This was previously
+  deferred: CardMesh had no relay logic at all, so a role setting would
+  have had nothing real to control.
+- **MeshCore fixed-position broadcast and receive**: rides along in the
+  existing identity advert (`ADV_LATLON_MASK`), using the same manually-
+  entered `fixedLatitude`/`fixedLongitude` as Meshtastic's side -- one
+  physical device, one location. Also now decodes other MeshCore nodes'
+  advertised position (and shows it in the Nodes view) where previously
+  incoming adverts were ignored entirely.
+- **MeshCore group channel management**: `cardmesh --meshcore-channel
+  add|remove|list` manages additional known channels beyond the
+  always-known "Public" one (manual entry only -- there's no MeshMonitor-
+  equivalent server to pull MeshCore channel keys from). The existing
+  channel-cycling UI already supported more than one channel; it just had
+  nothing but "Public" to switch to until now.
+
+### Known gaps carried forward
+
+- MeshCore has no hop-limit field in its own packet format (it uses
+  path-length-based routing instead, which Router/Repeater now correctly
+  relay against) and no telemetry support -- MeshCore's real telemetry
+  protocol is a REQ/RESPONSE exchange with Cayenne LPP-encoded data, which
+  would need independent verification against real firmware before
+  shipping; not attempted this round to avoid guessing at an unverified
+  wire format.
+- Remote administration and most Meshtastic modules remain unimplemented.
+
 ## [0.3.20] - 2026-12-16
 
 Catches up the changelog for everything built since 0.3.12 -- several

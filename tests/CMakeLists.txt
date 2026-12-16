@@ -33,3 +33,7 @@ add_test(NAME ed25519 COMMAND test_ed25519)
 add_executable(test_meshcore_crypto test_meshcore_crypto.cpp)
 target_link_libraries(test_meshcore_crypto PRIVATE cardmesh_core)
 add_test(NAME meshcore_crypto COMMAND test_meshcore_crypto)
+
+add_executable(test_packet_relay test_packet_relay.cpp)
+target_link_libraries(test_packet_relay PRIVATE cardmesh_core)
+add_test(NAME packet_relay COMMAND test_packet_relay)

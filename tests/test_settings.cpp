@@ -26,6 +26,8 @@ CARDMESH_TEST_MAIN_BEGIN()
     settings.ownerLongName = "Max's CardputerZero";
     settings.meshCoreDeviceName = "Max's MeshCore Node";
     settings.meshCoreIdentitySeedHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    settings.deviceRole = cardmesh::mesh::DeviceRole::Router;
+    settings.meshCoreChannels.push_back({"Family", "00112233445566778899aabbccddeeff"});
 
     CARDMESH_CHECK(Settings::save(settings, path));
 
@@ -43,6 +45,12 @@ CARDMESH_TEST_MAIN_BEGIN()
         CARDMESH_CHECK(loaded->ownerShortName == settings.ownerShortName);
         CARDMESH_CHECK(loaded->ownerLongName == settings.ownerLongName);
         CARDMESH_CHECK(loaded->meshCoreDeviceName == settings.meshCoreDeviceName);
+        CARDMESH_CHECK(loaded->deviceRole == settings.deviceRole);
+        CARDMESH_CHECK(loaded->meshCoreChannels.size() == 1);
+        if (loaded->meshCoreChannels.size() == 1) {
+            CARDMESH_CHECK(loaded->meshCoreChannels[0].name == "Family");
+            CARDMESH_CHECK(loaded->meshCoreChannels[0].secretHex == "00112233445566778899aabbccddeeff");
+        }
     }
 
     std::filesystem::remove(path);

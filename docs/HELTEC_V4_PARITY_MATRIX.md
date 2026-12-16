@@ -37,9 +37,9 @@ that changed are marked, everything else is as of the original build date.
 
 | Feature | Meshtastic | MeshCore | Notes |
 |---|---|---|---|
-| Multiple named channels | ✅ fed from MeshMonitor's REST channel list (`ui_main.cpp:656`, `onChannelsUpdated`) | 🟡 | `MeshCoreWorker::setChannels` exists (`MeshCoreWorker.h:44`) but is **never called** from `ui_main.cpp` — only Meshtastic's `setChannels` is wired. MeshCore only ever has "Public" in practice. |
-| Add a channel on-device (no MeshMonitor/phone) | ❌ | ❌ | Meshtastic's channel list only ever comes from the MeshMonitor REST feed or already-received messages (`LoraMessagesScreen.cpp:314-323`'s comment) — no on-device "create channel + PSK" flow at all. |
-| Channel picker / switch UI | ✅ Channels view is a real picker (F/X moves cursor, Enter picks, see `LoraMessagesScreen::moveChannelsCursor`) | 🟡 | MeshCore has a Nodes view but no Channels view at all (only one channel exists, so nothing to pick between). |
+| Multiple named channels | ✅ fed from MeshMonitor's REST channel list (`ui_main.cpp:656`, `onChannelsUpdated`) | ✅ _(v0.3.21)_ | `MeshCoreWorker::loadChannelsFromSettings` now populates `channels_` from `settings_.meshCoreChannels` at `start()` -- MeshCore has no REST feed to drive it live, so this is a one-shot read, not a push callback like Meshtastic's. |
+| Add a channel on-device (no MeshMonitor/phone) | ❌ | 🟡 _(v0.3.21)_ | CLI only: `cardmesh --meshcore-channel add <name> <secretHex>` (mirrors `--contact add`'s pattern exactly). No on-device add-a-channel UI, same gap as MeshCore contacts. Meshtastic's channel list still only ever comes from MeshMonitor's REST feed or already-received messages. |
+| Channel picker / switch UI | ✅ Channels view is a real picker (F/X moves cursor, Enter picks, see `LoraMessagesScreen::moveChannelsCursor`) | ✅ _(v0.3.21)_ | The Z/C channel-cycling UI already existed and worked generically against `channelNames()` -- it only ever had "Public" to cycle through before `--meshcore-channel add` gave it something else. |
 | Per-channel PSK editing | ❌ | ❌ | PSKs are only ever resolved from MeshMonitor (`resolveChannelKey`), never entered/edited on-device. |
 | Channel roles (Primary/Secondary/Disabled) | ❌ | ⬜ | Not modeled; every known channel is just a name + key. |
 | Mute/leave/clear-history per channel | ❌ | ❌ | Backlog item, not started. |
@@ -57,8 +57,8 @@ that changed are marked, everything else is as of the original build date.
 
 | Feature | Meshtastic | MeshCore | Notes |
 |---|---|---|---|
-| CLIENT / ROUTER / REPEATER / TRACKER / SENSOR / etc. | ❌ | ❌ | No `DeviceRole` concept anywhere in source. CardMesh is implicitly always a plain client. |
-| MeshCore repeater/room-server role + admin login | ❌ | ❌ | No `PAYLOAD_TYPE_LOGIN`-style admin path; CardMesh only ever acts as a regular MeshCore client node. |
+| CLIENT / ROUTER / REPEATER | 🟡 _(v0.3.21)_ | 🟡 _(v0.3.21)_ | `Settings::deviceRole` (`mesh::DeviceRole`), shared by both backends. Router/Repeater now really relay (flood rebroadcast with dedup + hop-limit/path handling, see Routing below) -- not a placeholder toggle. Marked partial, not done, because TRACKER/SENSOR/etc. aren't modeled (CardMesh has no telemetry-sensor or GPS-tracker use case to justify them) and MeshCore's advert doesn't broadcast the role value the way Meshtastic's NodeInfo now does. |
+| MeshCore repeater/room-server role + admin login | ❌ | ❌ | No `PAYLOAD_TYPE_LOGIN`-style admin path; CardMesh only ever acts as a regular MeshCore client node, even when relaying (relaying doesn't require the login/admin flow real repeater *configuration* does). |
 
 ## Telemetry
 
@@ -73,16 +73,17 @@ that changed are marked, everything else is as of the original build date.
 
 | Feature | Meshtastic | MeshCore | Notes |
 |---|---|---|---|
-| Receive others' position (map) | ✅ `decodePosition`, feeds `MapScreen` | ❌ | Meshtastic-only; MeshCore has no position decode path. |
+| Receive others' position (map) | ✅ `decodePosition`, feeds `MapScreen` | 🟡 _(v0.3.21)_ | Meshtastic feeds the shared `MapScreen`. MeshCore now decodes a sender's advertised lat/lon (`decodeMeshCoreAdvert`'s `ADV_LATLON_MASK` handling) and shows it in the Nodes view, but doesn't yet feed `MapScreen` -- that needs plumbing a `MapModel&` through `MeshCoreWorker`'s constructor, a bigger structural change not done this round. |
 | Broadcast own GPS position | ❌ | ❌ | No GPS hardware on this device — see Fixed position below for what shipped instead. |
-| Fixed position | 🟡 _(v0.3.20)_ | ❌ | Meshtastic can now broadcast a manually-entered lat/lon (`Settings::fixedLatitude/fixedLongitude/fixedPositionEnabled`, `MeshtasticWorker::sendPosition`), mirroring real Meshtastic's "Fixed Position" mode. Off by default. MeshCore side not implemented. |
+| Fixed position | 🟡 _(v0.3.20)_ | 🟡 _(v0.3.21)_ | Meshtastic broadcasts a manually-entered lat/lon as its own Position message (`MeshtasticWorker::sendPosition`). MeshCore rides the same `fixedLatitude`/`fixedLongitude`/`fixedPositionEnabled` settings along in its identity advert instead (`encodeMeshCoreAdvert`'s `hasPosition` param, real firmware's `ADV_LATLON_MASK`) -- one physical device, one location. Both off by default. |
 | Smart position (broadcast on movement) | ⬜ | ⬜ | N/A — no GPS/movement source exists to trigger it; fixed position above is the applicable substitute. |
 
 ## Routing
 
 | Feature | Meshtastic | MeshCore | Notes |
 |---|---|---|---|
-| Hop limit (user-configurable) | ✅ _(v0.3.20)_ | 🟡 | `Settings::hopLimit` (Meshtastic tab, CLI `--set hopLimit`) now feeds every Meshtastic send instead of the old hardcoded `3`. MeshCore's packet codec has no equivalent hop-limit field/setting yet. |
+| Hop limit (user-configurable) | ✅ _(v0.3.20)_ | ⬜ | `Settings::hopLimit` (Meshtastic tab, CLI `--set hopLimit`) now feeds every Meshtastic send instead of the old hardcoded `3`. MeshCore has no hop-limit *counter* at all -- it routes by path length instead (see Managed flood/relay row below), so there's no equivalent single number to expose. |
+| Flood-relay (Router/Repeater actually rebroadcast) | ✅ _(v0.3.21)_ | ✅ _(v0.3.21)_ | `MeshtasticWorker::maybeRelay` (decrements hop limit, stamps `relayNode`, dedup cache, randomized send delay) and `MeshCoreWorker::maybeRelay` (appends a path hop via `prepareMeshCoreRelayFrame`, same dedup/delay pattern). Gated on `Settings::deviceRole` being Router/Repeater -- a plain Client never relays, same as before this existed. |
 | want_ack | 🟡 | ⬜ | Bit exists (`wantAck()` reader, `MeshPacketCodec.h:25`) but not clearly driven by a real ack/retry loop — needs a closer read before calling this solid. |
 | Managed flood / next-hop routing | 🟡 | ⬜ | `nextHop` field exists in the header struct but is hardcoded to `0` on every send (`MeshPacketCodec.cpp:52`) — plain flood only, no next-hop optimization (the newer Meshtastic firmware behavior). |
 | Meshtastic direct (1:1) messaging | ✅ _(v0.3.20)_ | — | `MeshtasticWorker::sendDirectText`; Nodes view is a real picker (F/X moves, Enter starts a DM). Confirmed working on real hardware by a GitHub reporter (#7). |
@@ -127,37 +128,41 @@ CardputerZero platform, not firmware-level).
 
 ## Suggested priority order
 
-_As of v0.3.20 (2026-12-16):_ items 1, 2, 5, and 6 below are done (Meshtastic
-side only, where applicable — see the tables above for exact scope). Item 3
-turned out to be partially moot: `MeshCoreWorker::setChannels` not being
-called is a deliberate design decision (see its own header comment), not
-dead code — only the region-preset half of that item needed fixing, and it's
-done. Items 4 and 7 were deliberately deferred rather than faked — see below.
+_As of v0.3.21 (2026-12-16):_ items 1, 2, 3, 4, 5, and 6 below are all done
+now (several Meshtastic-only, per the tables above). Only item 7 remains
+untouched.
 
 Roughly ranked by (a) how core it is to "equivalent radio functionality"
 and (b) how self-contained the fix is:
 
 1. ~~**Meshtastic direct (1:1) messaging**~~ — done, v0.3.20.
-2. ~~**Hop limit as a real Setting**~~ — done, v0.3.20 (Meshtastic only).
-3. ~~**MeshCore region presets**~~ — done, v0.3.20, for the regions with a
-   real documented MeshCore preset; channel management left as-is (by
-   design, not a gap).
-4. **Device role** — still not started. CLIENT vs ROUTER/REPEATER changes
-   retransmission behavior, but CardMesh has **no flood-relay/rebroadcast
-   logic at all** yet (checked: it only ever sends its own originated
-   packets) — a role setting would have nothing real to control. Needs that
-   relay logic built first; this is a genuinely bigger feature, not a quick
-   Settings row.
-5. ~~**Own-position broadcasting**~~ — done, v0.3.20, as fixed/manual
-   position (Meshtastic only; no GPS on this hardware).
+2. ~~**Hop limit as a real Setting**~~ — done, v0.3.20 (Meshtastic only;
+   MeshCore has no equivalent field to expose, see Routing above).
+3. ~~**MeshCore region presets + channel management**~~ — region presets
+   done in v0.3.20; channel management (add/remove via CLI, feeding the
+   already-existing cycling UI) done in v0.3.21.
+4. ~~**Device role**~~ — done, v0.3.21. Real flood-relay logic built for
+   both backends (see Routing above), gated behind Router/Repeater so a
+   plain Client's behavior is unchanged. Not a placeholder: it genuinely
+   rebroadcasts other nodes' packets now.
+5. ~~**Own-position broadcasting**~~ — done, v0.3.20 (Meshtastic, its own
+   Position message) and v0.3.21 (MeshCore, riding along in its advert).
+   Receive-and-display done for both; feeding MeshCore's position into the
+   shared map is the one piece left (needs a `MapModel&` plumbed through
+   `MeshCoreWorker`'s constructor).
 6. ~~**Telemetry send/receive on direct radio**~~ — done, v0.3.20, for
-   battery % and uptime (Meshtastic only).
+   Meshtastic (battery % and uptime). MeshCore's real telemetry protocol
+   (a REQ/RESPONSE exchange with Cayenne LPP data) was researched but not
+   implemented -- the LPP encoding and permission-mask handling couldn't be
+   verified against real firmware source in the time available, and
+   shipping a guessed wire format risks sending malformed data to a real
+   querying node. Left undone rather than faked.
 7. **Remote administration / modules** — still not started, and still the
    largest, most speculative piece; lowest ratio of mesh-radio value to
    implementation cost for a handheld terminal use case. No change in
    assessment.
 
-**What's actually left, in priority order now:** (4) device role — blocked
-on relay logic; MeshCore parity for hop limit / position / telemetry (all
-Meshtastic-only so far); MeshCore channel management if a second channel is
-ever actually wanted; (7) remote admin/modules.
+**What's actually left:** MeshCore's position-on-map plumbing (small,
+well-scoped); MeshCore telemetry (needs real-firmware verification first);
+(7) remote admin/modules, unchanged as the lowest-priority, most speculative
+remaining item.

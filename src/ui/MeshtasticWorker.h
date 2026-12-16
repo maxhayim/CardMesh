@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "LoraMessagesModel.h"
@@ -75,6 +76,10 @@ private:
     void sendTelemetry();
     void pollIncoming();
     void handleDecodedPacket(const mesh::DecodedPacket& decoded, float rssi, float snr);
+    // Flood-relay: rebroadcasts `frame` (decrementing its hop limit) when
+    // settings_.deviceRole is Router/Repeater and it hasn't been relayed
+    // before -- see MeshtasticWorker.cpp for the real behavior this models.
+    void maybeRelay(const std::vector<std::uint8_t>& frame);
 
     std::vector<mesh::KnownChannel> channelsSnapshot();
     const mesh::KnownChannel* findChannel(const std::string& name, const std::vector<mesh::KnownChannel>& channels);
@@ -101,6 +106,13 @@ private:
     };
     std::mutex outgoingMutex_;
     std::deque<OutgoingMessage> outgoingQueue_;
+
+    // Bounded FIFO of (from, id) pairs already relayed, so a packet heard
+    // multiple times (echoed by other relays, or simply received twice)
+    // isn't rebroadcast more than once -- worker-thread-only, same as
+    // heardPositions_/heardNodes_ below. See maybeRelay().
+    static constexpr std::size_t kRelayHistorySize = 64;
+    std::deque<std::pair<std::uint32_t, std::uint32_t>> recentlyRelayed_;
 
     std::map<std::uint32_t, MapNodeEntry> heardPositions_;  // worker-thread-only, not shared directly
     std::map<std::uint32_t, LoraNodeEntry> heardNodes_;  // worker-thread-only; published to messages_.nodes

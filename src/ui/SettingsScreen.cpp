@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "Theme.h"
+#include "mesh/DeviceRole.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/ModemPresets.h"
 
@@ -41,11 +42,16 @@ constexpr FieldSpec kFieldSpecs[kSettingsFieldCount] = {
     {"Long name", SettingsFieldKind::Text, nullptr, SettingsTab::Meshtastic},
     {"Node #", SettingsFieldKind::Info, "Status", SettingsTab::Meshtastic},
     {"Status", SettingsFieldKind::Info, nullptr, SettingsTab::Meshtastic},
-    // LoraRegion/ModemPreset only shape Meshtastic's own RF bring-up;
-    // MeshCoreWorker hardcodes its own fixed RF preset (see
-    // MeshCoreWorker::run()), so both rows live under the Meshtastic tab,
-    // not a shared one.
+    // Region and Device role are shared by both direct backends (MeshCore
+    // maps the same loraRegion to its own presets where one exists, see
+    // MeshCoreWorker::meshCoreRegionPreset, and relays under the same
+    // deviceRole as Meshtastic) but both rows live under the Meshtastic tab
+    // rather than a separate shared one, to avoid a near-empty extra tab.
+    // ModemPreset is Meshtastic-only -- MeshCoreWorker still hardcodes its
+    // own fixed RF preset per region (see MeshCoreWorker::run()), it just
+    // doesn't have a user-selectable BW/SF/CR concept at all.
     {"Region", SettingsFieldKind::Cycle, "Radio", SettingsTab::Meshtastic},
+    {"Device role", SettingsFieldKind::Cycle, nullptr, SettingsTab::Meshtastic},
     {"Preset", SettingsFieldKind::Cycle, nullptr, SettingsTab::Meshtastic},
     {"Hop limit", SettingsFieldKind::IntText, nullptr, SettingsTab::Meshtastic},
     {"Fixed position", SettingsFieldKind::Toggle, "Position", SettingsTab::Meshtastic},
@@ -135,6 +141,8 @@ std::string valueText(const storage::AppSettings& settings, std::size_t index) {
             return formatNodeNum(settings.loraNodeNum);
         case SettingsField::LoraRegion:
             return cardmesh::mesh::loraRegionDisplayName(settings.loraRegion);
+        case SettingsField::DeviceRole:
+            return cardmesh::mesh::deviceRoleDisplayName(settings.deviceRole);
         case SettingsField::ModemPreset:
             return cardmesh::mesh::modemPresetDisplayName(settings.modemPreset);
         case SettingsField::HopLimit: {

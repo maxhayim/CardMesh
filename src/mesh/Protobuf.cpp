@@ -297,6 +297,9 @@ std::vector<std::uint8_t> encodeUser(const UserMessage& msg) {
     if (!msg.shortName.empty()) {
         appendBytesField(out, 3, reinterpret_cast<const std::uint8_t*>(msg.shortName.data()), msg.shortName.size());
     }
+    if (msg.role != 0) {
+        appendVarintField(out, 7, msg.role);
+    }
     return out;
 }
 

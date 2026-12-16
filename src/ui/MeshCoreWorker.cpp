@@ -9,6 +9,7 @@
 #include <random>
 #include <sstream>
 
+#include "mesh/DeviceRole.h"
 #include "mesh/Ed25519.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshCoreCrypto.h"
@@ -141,6 +142,12 @@ void hexDecode32(const std::string& hex, std::uint8_t out[32]) {
     }
 }
 
+void hexDecode16(const std::string& hex, std::uint8_t out[16]) {
+    for (int i = 0; i < 16; ++i) {
+        out[i] = static_cast<std::uint8_t>((hexNibble(hex[i * 2]) << 4) | hexNibble(hex[i * 2 + 1]));
+    }
+}
+
 KnownMeshCoreChannel makePublicChannel() {
     KnownMeshCoreChannel channel;
     channel.name = "Public";
@@ -163,6 +170,32 @@ void splitSenderAndText(const std::string& body, std::string& senderName, std::s
     text = body.substr(pos + 2);
 }
 
+// Dedup key for flood-relay (see MeshCoreWorker::maybeRelay): hashes the
+// header byte + payload only, deliberately excluding the path -- the path
+// grows at every hop, but the same original transmission must still dedup
+// against itself no matter how many times it's been relayed. Not
+// cryptographic; this only needs to avoid accidental collisions between
+// distinct real packets, not resist a deliberate attack. FNV-1a 64-bit.
+std::uint64_t meshCoreDedupHash(std::uint8_t header, const std::uint8_t* payload, std::size_t payloadLength) {
+    std::uint64_t hash = 1469598103934665603ull;  // FNV offset basis
+    auto mix = [&hash](std::uint8_t b) {
+        hash ^= b;
+        hash *= 1099511628211ull;  // FNV prime
+    };
+    mix(header);
+    for (std::size_t i = 0; i < payloadLength; ++i) {
+        mix(payload[i]);
+    }
+    return hash;
+}
+
+std::uint32_t relayJitterMs() {
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    static std::uniform_int_distribution<std::uint32_t> dist(20, 200);
+    return dist(gen);
+}
+
 }  // namespace
 
 MeshCoreWorker::MeshCoreWorker(storage::AppSettings& settings, MeshCoreMessagesModel& messages)
@@ -179,6 +212,7 @@ void MeshCoreWorker::start() {
     }
     std::fprintf(stderr, "[worker %6lldms t=%s] MeshCoreWorker::start()\n", nowMs(), threadTag().c_str());
     ensureIdentity();
+    loadChannelsFromSettings();
     // See MeshtasticWorker::start() -- run() can finish and clear running_
     // on its own without stop() ever being called, leaving thread_ still
     // joinable; move-assigning a new thread into it would then call
@@ -200,6 +234,26 @@ void MeshCoreWorker::stop() {
         thread_.join();
     }
     std::fprintf(stderr, "[worker %6lldms t=%s] MeshCoreWorker::stop() joined cleanly\n", nowMs(), threadTag().c_str());
+}
+
+void MeshCoreWorker::loadChannelsFromSettings() {
+    // Unlike Meshtastic (whose channels are fed live from MeshMonitor's
+    // REST API, see ui_main.cpp's onChannelsUpdated), MeshCore has no such
+    // feed -- settings_.meshCoreChannels (manual entry only, see
+    // storage::MeshCoreChannelConfig) is read once here at start(), not
+    // re-applied live if edited mid-session. "Public" is always added by
+    // setChannels() itself regardless of what's passed in.
+    std::vector<KnownMeshCoreChannel> known;
+    for (const auto& config : settings_.meshCoreChannels) {
+        if (config.secretHex.size() != 32) {
+            continue;  // malformed entry (not 16 bytes hex-encoded) -- skip rather than decode garbage
+        }
+        KnownMeshCoreChannel channel;
+        channel.name = config.name;
+        hexDecode16(config.secretHex, channel.secret);
+        known.push_back(channel);
+    }
+    setChannels(std::move(known));
 }
 
 void MeshCoreWorker::setChannels(std::vector<KnownMeshCoreChannel> channels) {
@@ -357,11 +411,18 @@ void MeshCoreWorker::run() {
 
 void MeshCoreWorker::sendAdvert() {
     const auto timestamp = static_cast<std::uint32_t>(std::time(nullptr));
-    const auto payload =
-        cardmesh::mesh::encodeMeshCoreAdvert(identityPublicKey_, identitySeed_, timestamp, deviceName());
+    // Fixed position (settings_.fixedPositionEnabled/fixedLatitude/
+    // fixedLongitude) is shared with Meshtastic's own sendPosition() -- one
+    // physical device, one location -- but MeshCore has no separate
+    // position payload type; it rides along in the advert's app-data (see
+    // encodeMeshCoreAdvert's ADV_LATLON_MASK handling) instead.
+    const auto payload = cardmesh::mesh::encodeMeshCoreAdvert(identityPublicKey_, identitySeed_, timestamp,
+                                                               deviceName(), settings_.fixedPositionEnabled,
+                                                               settings_.fixedLatitude, settings_.fixedLongitude);
     const auto frame = cardmesh::mesh::encodeMeshCoreFloodPacket(cardmesh::mesh::kMeshCorePayloadTypeAdvert, payload);
     radio_.send(frame.data(), frame.size());
     radio_.startReceive();
+    rememberSentForDedup(frame[0], payload);
 }
 
 void MeshCoreWorker::sendNext() {
@@ -390,6 +451,9 @@ void MeshCoreWorker::sendNext() {
 
     const bool sent = radio_.send(frame.data(), frame.size());
     radio_.startReceive();
+    if (sent) {
+        rememberSentForDedup(frame[0], groupTextPayload);
+    }
 
     if (sent) {
         MeshCoreMessageEntry entry;
@@ -421,6 +485,9 @@ void MeshCoreWorker::sendNextDirect() {
 
     const bool sent = radio_.send(frame.data(), frame.size());
     radio_.startReceive();
+    if (sent) {
+        rememberSentForDedup(frame[0], payload);
+    }
 
     if (sent) {
         MeshCoreMessageEntry entry;
@@ -444,6 +511,31 @@ void MeshCoreWorker::pollIncoming() {
 
     cardmesh::mesh::MeshCoreRawPacket raw;
     if (!cardmesh::mesh::decodeMeshCoreRawPacket(packet.data(), packet.size(), raw)) {
+        return;
+    }
+
+    // Relay decisions happen regardless of payload type -- a real flood
+    // router forwards advert/txt/group traffic alike, whether or not it can
+    // decrypt it.
+    maybeRelay(raw);
+
+    if (raw.payloadType() == cardmesh::mesh::kMeshCorePayloadTypeAdvert) {
+        cardmesh::mesh::DecodedMeshCoreAdvert advert;
+        if (!cardmesh::mesh::decodeMeshCoreAdvert(raw.payload.data(), raw.payload.size(), advert)) {
+            return;  // malformed -- never trust length/flags blindly
+        }
+        if (advert.name.empty()) {
+            return;  // no way to show this sender in the Nodes view without a name
+        }
+        MeshCoreNodeEntry& node = heardSenders_[advert.name];
+        node.senderName = advert.name;
+        node.lastHeardAt = static_cast<std::int64_t>(std::time(nullptr));
+        node.rssi = rssi;
+        node.snr = snr;
+        node.hasPosition = advert.hasPosition;
+        node.latitude = advert.latitude;
+        node.longitude = advert.longitude;
+        publishNodesSnapshot();
         return;
     }
     if (raw.payloadType() == cardmesh::mesh::kMeshCorePayloadTypeTxtMsg) {
@@ -532,6 +624,43 @@ void MeshCoreWorker::pollIncoming() {
         messages_.messages.push_back(entry);
     }
     publishNodesSnapshot();
+}
+
+void MeshCoreWorker::maybeRelay(const cardmesh::mesh::MeshCoreRawPacket& raw) {
+    if (!cardmesh::mesh::deviceRoleRelays(settings_.deviceRole)) {
+        return;  // plain Client: never relays, only ever sends its own traffic
+    }
+
+    const std::uint64_t dedupHash = meshCoreDedupHash(raw.header, raw.payload.data(), raw.payload.size());
+    if (std::find(recentlyRelayed_.begin(), recentlyRelayed_.end(), dedupHash) != recentlyRelayed_.end()) {
+        return;  // already relayed (or originated) this exact packet -- avoid flood loops
+    }
+    recentlyRelayed_.push_back(dedupHash);
+    if (recentlyRelayed_.size() > kRelayHistorySize) {
+        recentlyRelayed_.pop_front();
+    }
+
+    const auto relayFrame =
+        cardmesh::mesh::prepareMeshCoreRelayFrame(raw, identityPublicKey_, sizeof(identityPublicKey_));
+    if (relayFrame.empty()) {
+        return;  // path already full -- can't relay further
+    }
+
+    // Same simplified contention-window approximation as
+    // MeshtasticWorker::maybeRelay -- see its comment for why this isn't a
+    // full CSMA implementation.
+    std::this_thread::sleep_for(std::chrono::milliseconds(relayJitterMs()));
+
+    radio_.send(relayFrame.data(), relayFrame.size());
+    radio_.startReceive();
+}
+
+void MeshCoreWorker::rememberSentForDedup(std::uint8_t header, const std::vector<std::uint8_t>& payload) {
+    const std::uint64_t dedupHash = meshCoreDedupHash(header, payload.data(), payload.size());
+    recentlyRelayed_.push_back(dedupHash);
+    if (recentlyRelayed_.size() > kRelayHistorySize) {
+        recentlyRelayed_.pop_front();
+    }
 }
 
 void MeshCoreWorker::publishNodesSnapshot() {

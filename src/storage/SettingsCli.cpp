@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstdlib>
 
+#include "mesh/DeviceRole.h"
 #include "mesh/Ed25519.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/ModemPresets.h"
@@ -14,12 +15,12 @@ namespace cardmesh::storage {
 
 namespace {
 
-constexpr std::array<const char*, 22> kKeys = {
+constexpr std::array<const char*, 23> kKeys = {
     "server",          "port",         "https",      "token",     "preferredSource", "tileServerTemplate",
     "autoUpdateCheck", "loraNodeNum",  "homeScreenIsDashboard",    "loraRegion",      "modemPreset",
     "ownerShortName",  "ownerLongName", "meshCoreDeviceName", "meshCoreIdentitySeedHex",
     "meshtasticEnabled", "meshCoreEnabled", "meshCoreAutoAdvert",
-    "hopLimit", "fixedPositionEnabled", "fixedLatitude", "fixedLongitude",
+    "hopLimit", "fixedPositionEnabled", "fixedLatitude", "fixedLongitude", "deviceRole",
 };
 // "meshCorePublicKey" is deliberately NOT in kKeys (so it's not listed by
 // --list and not exercised by the generic get/set round-trip test below) --
@@ -178,6 +179,13 @@ bool settingsCliSet(AppSettings& settings, const std::string& key, const std::st
             return false;
         }
         settings.modemPreset = preset;
+    } else if (key == "deviceRole") {
+        const auto role = cardmesh::mesh::deviceRoleFromConfigName(value);
+        if (cardmesh::mesh::deviceRoleConfigName(role) != value) {
+            error = "unknown deviceRole \"" + value + "\"";
+            return false;
+        }
+        settings.deviceRole = role;
     } else if (key == "ownerShortName") {
         if (value.size() > kShortNameMaxLength) {
             error = "ownerShortName must be at most " + std::to_string(kShortNameMaxLength) + " characters";
@@ -278,6 +286,7 @@ std::optional<std::string> settingsCliGet(const AppSettings& settings, const std
     if (key == "homeScreenIsDashboard") return boolToString(settings.homeScreenIsDashboard);
     if (key == "loraRegion") return std::string(cardmesh::mesh::loraRegionConfigName(settings.loraRegion));
     if (key == "modemPreset") return std::string(cardmesh::mesh::modemPresetConfigName(settings.modemPreset));
+    if (key == "deviceRole") return std::string(cardmesh::mesh::deviceRoleConfigName(settings.deviceRole));
     if (key == "ownerShortName") return settings.ownerShortName;
     if (key == "ownerLongName") return settings.ownerLongName;
     if (key == "meshCoreDeviceName") return settings.meshCoreDeviceName;

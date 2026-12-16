@@ -58,12 +58,21 @@ std::optional<AppSettings> Settings::load(const std::string& path) {
         settings.fixedPositionEnabled = json.value("fixedPositionEnabled", AppSettings().fixedPositionEnabled);
         settings.fixedLatitude = json.value("fixedLatitude", AppSettings().fixedLatitude);
         settings.fixedLongitude = json.value("fixedLongitude", AppSettings().fixedLongitude);
+        settings.deviceRole = cardmesh::mesh::deviceRoleFromConfigName(json.value("deviceRole", std::string()));
         if (json.contains("meshCoreContacts") && json["meshCoreContacts"].is_array()) {
             for (const auto& entry : json["meshCoreContacts"]) {
                 MeshCoreContact contact;
                 contact.name = entry.value("name", "");
                 contact.publicKeyHex = entry.value("publicKeyHex", "");
                 settings.meshCoreContacts.push_back(contact);
+            }
+        }
+        if (json.contains("meshCoreChannels") && json["meshCoreChannels"].is_array()) {
+            for (const auto& entry : json["meshCoreChannels"]) {
+                MeshCoreChannelConfig channel;
+                channel.name = entry.value("name", "");
+                channel.secretHex = entry.value("secretHex", "");
+                settings.meshCoreChannels.push_back(channel);
             }
         }
         return settings;
@@ -104,12 +113,20 @@ bool Settings::save(const AppSettings& settings, const std::string& path) {
     json["fixedPositionEnabled"] = settings.fixedPositionEnabled;
     json["fixedLatitude"] = settings.fixedLatitude;
     json["fixedLongitude"] = settings.fixedLongitude;
+    json["deviceRole"] = cardmesh::mesh::deviceRoleConfigName(settings.deviceRole);
     {
         nlohmann::json contacts = nlohmann::json::array();
         for (const auto& contact : settings.meshCoreContacts) {
             contacts.push_back({{"name", contact.name}, {"publicKeyHex", contact.publicKeyHex}});
         }
         json["meshCoreContacts"] = contacts;
+    }
+    {
+        nlohmann::json meshCoreChannels = nlohmann::json::array();
+        for (const auto& channel : settings.meshCoreChannels) {
+            meshCoreChannels.push_back({{"name", channel.name}, {"secretHex", channel.secretHex}});
+        }
+        json["meshCoreChannels"] = meshCoreChannels;
     }
 
     std::ofstream file(path, std::ios::trunc);

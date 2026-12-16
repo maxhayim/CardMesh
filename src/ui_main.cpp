@@ -44,6 +44,7 @@
 #include "ui/SettingsScreen.h"
 #include "update/UpdateWorker.h"
 #include "mesh/ChannelKey.h"
+#include "mesh/DeviceRole.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshPacketCodec.h"
 #include "mesh/ModemPresets.h"
@@ -232,6 +233,79 @@ std::optional<int> runContactCli(int argc, char** argv, cardmesh::storage::AppSe
     }
 
     std::cerr << "Unknown contact action \"" << action << "\" (expected add, remove, or list)\n";
+    return EXIT_FAILURE;
+}
+
+// Handles `cardmesh --meshcore-channel <add|remove|list> ...` -- manages
+// storage::AppSettings::meshCoreChannels (see Settings.h), MeshCore group
+// channels beyond the always-known "Public" one. There's no MeshMonitor-
+// equivalent server to pull these from (unlike Meshtastic's channels), so
+// this is the only way to add one: enter the same 16-byte secret (hex-
+// encoded) another real MeshCore device on that channel already has.
+std::optional<int> runMeshCoreChannelCli(int argc, char** argv, cardmesh::storage::AppSettings& settings) {
+    if (argc < 2 || std::string(argv[1]) != "--meshcore-channel") {
+        return std::nullopt;
+    }
+    if (argc < 3) {
+        std::cerr << "Usage: cardmesh --meshcore-channel <add|remove|list> ...\n";
+        return EXIT_FAILURE;
+    }
+    const std::string action = argv[2];
+
+    if (action == "list") {
+        for (const auto& channel : settings.meshCoreChannels) {
+            std::cout << channel.name << "=" << channel.secretHex << "\n";
+        }
+        return EXIT_SUCCESS;
+    }
+
+    if (action == "add") {
+        if (argc < 5) {
+            std::cerr << "Usage: cardmesh --meshcore-channel add <name> <secretHex>\n";
+            return EXIT_FAILURE;
+        }
+        const std::string name = argv[3];
+        const std::string secretHex = argv[4];
+        if (secretHex.size() != 32 ||
+            !std::all_of(secretHex.begin(), secretHex.end(), [](unsigned char c) { return std::isxdigit(c); })) {
+            std::cerr << "secretHex must be exactly 32 hex characters (a 16-byte MeshCore channel secret)\n";
+            return EXIT_FAILURE;
+        }
+        for (auto& channel : settings.meshCoreChannels) {
+            if (channel.name == name) {
+                channel.secretHex = secretHex;  // update existing
+                cardmesh::storage::Settings::save(settings);
+                std::cout << "updated " << name << "\n";
+                return EXIT_SUCCESS;
+            }
+        }
+        settings.meshCoreChannels.push_back({name, secretHex});
+        cardmesh::storage::Settings::save(settings);
+        std::cout << "added " << name << "\n";
+        return EXIT_SUCCESS;
+    }
+
+    if (action == "remove") {
+        if (argc < 4) {
+            std::cerr << "Usage: cardmesh --meshcore-channel remove <name>\n";
+            return EXIT_FAILURE;
+        }
+        const std::string name = argv[3];
+        auto& channels = settings.meshCoreChannels;
+        const auto before = channels.size();
+        channels.erase(std::remove_if(channels.begin(), channels.end(),
+                                       [&](const cardmesh::storage::MeshCoreChannelConfig& c) { return c.name == name; }),
+                        channels.end());
+        if (channels.size() == before) {
+            std::cerr << "No channel named \"" << name << "\"\n";
+            return EXIT_FAILURE;
+        }
+        cardmesh::storage::Settings::save(settings);
+        std::cout << "removed " << name << "\n";
+        return EXIT_SUCCESS;
+    }
+
+    std::cerr << "Unknown meshcore-channel action \"" << action << "\" (expected add, remove, or list)\n";
     return EXIT_FAILURE;
 }
 
@@ -572,6 +646,10 @@ int main(int argc, char** argv) {
     }
 
     if (const auto exitCode = runContactCli(argc, argv, *settings)) {
+        return *exitCode;
+    }
+
+    if (const auto exitCode = runMeshCoreChannelCli(argc, argv, *settings)) {
         return *exitCode;
     }
 
@@ -1094,6 +1172,8 @@ int main(int argc, char** argv) {
                     } else if (kind == cardmesh::ui::SettingsFieldKind::Cycle) {
                         if (field == cardmesh::ui::SettingsField::LoraRegion) {
                             mutableSettings.loraRegion = cardmesh::mesh::nextLoraRegion(mutableSettings.loraRegion);
+                        } else if (field == cardmesh::ui::SettingsField::DeviceRole) {
+                            mutableSettings.deviceRole = cardmesh::mesh::nextDeviceRole(mutableSettings.deviceRole);
                         } else if (field == cardmesh::ui::SettingsField::ModemPreset) {
                             mutableSettings.modemPreset = cardmesh::mesh::nextModemPreset(mutableSettings.modemPreset);
                         }

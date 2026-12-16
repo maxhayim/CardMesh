@@ -58,6 +58,25 @@ std::vector<std::uint8_t> encodePacket(std::uint32_t fromNode, std::uint32_t toN
     return out;
 }
 
+bool peekHeader(const std::uint8_t* frame, std::size_t length, PacketHeader& out) {
+    if (length < kHeaderLength) {
+        return false;
+    }
+    readHeader(frame, out);
+    return true;
+}
+
+void prepareRelayFrame(std::vector<std::uint8_t>& frame, std::uint32_t relayingNodeNum) {
+    if (frame.size() < kHeaderLength) {
+        return;
+    }
+    PacketHeader header;
+    readHeader(frame.data(), header);
+    header.setHopLimit(static_cast<std::uint8_t>(header.hopLimit() - 1));
+    header.relayNode = static_cast<std::uint8_t>(relayingNodeNum & 0xFF);
+    writeHeader(header, frame.data());
+}
+
 bool decodePacket(const std::uint8_t* frame, std::size_t length, const std::vector<KnownChannel>& candidates,
                    DecodedPacket& out) {
     if (length < kHeaderLength) {

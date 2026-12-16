@@ -69,14 +69,17 @@ bool decodeTelemetry(const std::uint8_t* data, std::size_t length, TelemetryMess
 
 // User message (mesh.proto): only the fields CardMesh sends in a NodeInfo
 // (portnum 4) broadcast -- id (field 1), long_name (field 2), short_name
-// (field 3). Other User fields (macaddr, hw_model, role, public_key, ...)
-// are left at their zero value on the wire (omitted entirely, same as
-// encodeData does for an empty payload), which real Meshtastic clients
-// treat as "unset" rather than rejecting the message.
+// (field 3), role (field 7, real Meshtastic firmware's
+// Config.DeviceConfig.Role wire values -- see mesh::DeviceRole). Other User
+// fields (macaddr, hw_model, public_key, ...) are left at their zero value
+// on the wire (omitted entirely, same as encodeData does for an empty
+// payload), which real Meshtastic clients treat as "unset" rather than
+// rejecting the message.
 struct UserMessage {
     std::string id;
     std::string longName;
     std::string shortName;
+    std::uint8_t role = 0;  // CLIENT; see mesh::deviceRoleMeshtasticWireValue
 };
 
 std::vector<std::uint8_t> encodeUser(const UserMessage& msg);

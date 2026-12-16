@@ -15,6 +15,37 @@ std::vector<std::uint8_t> encodeMeshCoreFloodPacket(std::uint8_t payloadType, co
     return out;
 }
 
+std::vector<std::uint8_t> prepareMeshCoreRelayFrame(const MeshCoreRawPacket& received, const std::uint8_t* relayerHash,
+                                                     std::size_t relayerHashLength) {
+    const std::uint8_t hashSize = (received.pathHashSize >= 1 && received.pathHashSize <= 3) ? received.pathHashSize : 1;
+    const std::size_t hashCount = received.path.size() / hashSize;
+    if (hashCount >= 63 || (hashCount + 1) * hashSize > kMeshCoreMaxPathSize) {
+        return {};  // path already full -- can't relay further
+    }
+
+    std::vector<std::uint8_t> newPath = received.path;
+    for (std::size_t b = 0; b < hashSize; ++b) {
+        newPath.push_back(b < relayerHashLength ? relayerHash[b] : 0);
+    }
+
+    const std::uint8_t pathLenByte =
+        static_cast<std::uint8_t>(((hashSize - 1) << 6) | (static_cast<std::uint8_t>(hashCount + 1) & 63));
+
+    std::vector<std::uint8_t> out;
+    out.reserve(1 + 4 + 1 + newPath.size() + received.payload.size());
+    out.push_back(received.header);
+    if (received.hasTransportCodes()) {
+        out.push_back(static_cast<std::uint8_t>(received.transportCodes[0] & 0xFF));
+        out.push_back(static_cast<std::uint8_t>((received.transportCodes[0] >> 8) & 0xFF));
+        out.push_back(static_cast<std::uint8_t>(received.transportCodes[1] & 0xFF));
+        out.push_back(static_cast<std::uint8_t>((received.transportCodes[1] >> 8) & 0xFF));
+    }
+    out.push_back(pathLenByte);
+    out.insert(out.end(), newPath.begin(), newPath.end());
+    out.insert(out.end(), received.payload.begin(), received.payload.end());
+    return out;
+}
+
 bool decodeMeshCoreRawPacket(const std::uint8_t* data, std::size_t length, MeshCoreRawPacket& out) {
     std::size_t i = 0;
     if (length < 1) {
@@ -48,6 +79,7 @@ bool decodeMeshCoreRawPacket(const std::uint8_t* data, std::size_t length, MeshC
         return false;
     }
     out.path.assign(data + i, data + i + pathBytes);
+    out.pathHashSize = hashSize;
     i += pathBytes;
 
     if (i >= length) {

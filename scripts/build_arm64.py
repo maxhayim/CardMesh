@@ -115,6 +115,7 @@ def main():
         "src/mesh/Aes.cpp",
         "src/mesh/LoraRegions.cpp",
         "src/mesh/ModemPresets.cpp",
+        "src/mesh/DeviceRole.cpp",
         "src/mesh/Sha256.cpp",
         "src/mesh/Sha512.cpp",
         "src/mesh/Ed25519.cpp",

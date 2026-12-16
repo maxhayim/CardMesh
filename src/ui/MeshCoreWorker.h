@@ -12,6 +12,7 @@
 #include "MeshCoreMessagesModel.h"
 #include "lora/LoraRadio.h"
 #include "mesh/MeshCoreCrypto.h"
+#include "mesh/MeshCorePacketCodec.h"
 #include "storage/Settings.h"
 
 namespace cardmesh::ui {
@@ -78,6 +79,22 @@ private:
     void sendNextDirect();
     void sendAdvert();
     void pollIncoming();
+    // Populates channels_ from settings_.meshCoreChannels (manual-entry
+    // channel configs, see storage::MeshCoreChannelConfig) -- called once
+    // from start(), the MeshCore equivalent of Meshtastic's
+    // onChannelsUpdated callback, just without a live feed to re-trigger
+    // it from.
+    void loadChannelsFromSettings();
+    // Flood-relay: rebroadcasts a received packet (appending one hop to its
+    // path) when settings_.deviceRole is Router/Repeater and it hasn't been
+    // relayed before -- see MeshCoreWorker.cpp for the real behavior this
+    // models (mirrors MeshtasticWorker::maybeRelay's role, adapted to
+    // MeshCore's path-based routing instead of a hop-limit counter).
+    void maybeRelay(const mesh::MeshCoreRawPacket& raw);
+    // Records a just-sent packet's dedup hash (see maybeRelay) so that if a
+    // neighbor relays it back to us, we recognize it as already-seen rather
+    // than relaying our own packet again.
+    void rememberSentForDedup(std::uint8_t header, const std::vector<std::uint8_t>& payload);
     std::string deviceName() const;
 
     // Loads this node's Ed25519 identity from settings_.meshCoreIdentitySeedHex,
@@ -118,6 +135,11 @@ private:
 
     std::map<std::string, MeshCoreNodeEntry> heardSenders_;  // worker-thread-only; published to messages_.nodes
     void publishNodesSnapshot();
+
+    // Bounded FIFO of dedup hashes (see maybeRelay/rememberSentForDedup) --
+    // worker-thread-only, same as heardSenders_ above.
+    static constexpr std::size_t kRelayHistorySize = 64;
+    std::deque<std::uint64_t> recentlyRelayed_;
 
     // This node's MeshCore identity (see ensureIdentity) -- identitySeed_ is
     // the private signing key, never sent anywhere; identityPublicKey_ is

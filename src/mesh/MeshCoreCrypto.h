@@ -55,15 +55,39 @@ constexpr std::uint8_t kMeshCoreAdvTypeChat = 1;
 
 // Builds a PAYLOAD_TYPE_ADVERT payload (meshcore-dev/MeshCore's Mesh.cpp
 // createAdvert / Identity.cpp): [pubkey:32][timestamp:4 LE][Ed25519
-// signature:64][app_data]. app_data is [flags:1][name, if ADV_NAME_MASK
-// set] -- no lat/lon (this device has no GPS). The signed message is
-// pubkey || timestamp || app_data, exactly, with no prefix -- matches the
-// real firmware's source (see Identity.cpp's sign() call). `seed` is the
-// 32-byte Ed25519 private identity seed (see
+// signature:64][app_data]. app_data is [flags:1][lat:4,lon:4 LE, if
+// ADV_LATLON_MASK set][name, if ADV_NAME_MASK set] -- matches real
+// firmware's AdvertDataHelpers.cpp field order (lat/lon before name). Lat/
+// lon are each (degrees * 1e6) as a signed 32-bit int, little-endian --
+// verified against meshcore-dev/MeshCore's AdvertDataHelpers.{h,cpp},
+// 2026-12-16. `hasPosition` mirrors storage::AppSettings::fixedPositionEnabled
+// (no GPS on this hardware, same manually-entered-position caveat as
+// Meshtastic's side); pass false/0/0 for CardMesh's original no-position
+// behavior. The signed message is pubkey || timestamp || app_data, exactly,
+// with no prefix -- matches the real firmware's source (see Identity.cpp's
+// sign() call). `seed` is the 32-byte Ed25519 private identity seed (see
 // storage::AppSettings::meshCoreIdentitySeedHex) -- never logged or sent
 // anywhere; only its derived `publicKey` goes over the air.
 std::vector<std::uint8_t> encodeMeshCoreAdvert(const std::uint8_t publicKey[32], const std::uint8_t seed[32],
-                                                std::uint32_t timestamp, const std::string& name);
+                                                std::uint32_t timestamp, const std::string& name,
+                                                bool hasPosition = false, double latitude = 0.0,
+                                                double longitude = 0.0);
+
+struct DecodedMeshCoreAdvert {
+    std::uint8_t publicKey[32] = {0};
+    std::uint32_t timestamp = 0;
+    std::string name;
+    bool hasPosition = false;
+    double latitude = 0.0;
+    double longitude = 0.0;
+};
+
+// Inverse of encodeMeshCoreAdvert's app_data layout (does not verify the
+// Ed25519 signature -- this only populates a Nodes-view-style display, the
+// same trust level CardMesh already gives Meshtastic's decoded "from" field,
+// not an identity/security decision). Returns false if `payload` is shorter
+// than the fixed pubkey+timestamp+signature header (100 bytes).
+bool decodeMeshCoreAdvert(const std::uint8_t* payload, std::size_t length, DecodedMeshCoreAdvert& out);
 
 // Builds a direct (1:1, non-group) TXT_MSG payload (meshcore-dev/MeshCore's
 // Mesh::createDatagram, payload type 0x02): [dest_hash:1][src_hash:1]

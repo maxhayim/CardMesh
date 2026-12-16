@@ -10,6 +10,7 @@
 
 #include "hardware/HardwareStatus.h"
 #include "mesh/ChannelKey.h"
+#include "mesh/DeviceRole.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/MeshtasticCrypto.h"
 #include "mesh/ModemPresets.h"
@@ -318,6 +319,7 @@ void MeshtasticWorker::sendNodeInfo() {
     user.id = idBuf;
     user.longName = settings_.ownerLongName.empty() ? "MTMX CP0M5" : settings_.ownerLongName;
     user.shortName = settings_.ownerShortName.empty() ? defaultShortName(settings_.loraNodeNum) : settings_.ownerShortName;
+    user.role = cardmesh::mesh::deviceRoleMeshtasticWireValue(settings_.deviceRole);
     const std::vector<std::uint8_t> payload = cardmesh::mesh::pb::encodeUser(user);
 
     const std::uint32_t packetId = randomU32();
@@ -387,12 +389,57 @@ void MeshtasticWorker::pollIncoming() {
         return;
     }
 
+    // Relay decisions happen at the header level, before (and regardless
+    // of) whether this node can decrypt the packet's channel -- a real flood
+    // router forwards traffic for channels it has no key for, since routing
+    // doesn't require reading the payload.
+    maybeRelay(packet);
+
     DecodedPacket decoded;
     const auto channels = channelsSnapshot();
     if (!cardmesh::mesh::decodePacket(packet.data(), packet.size(), channels, decoded)) {
         return;  // not from a channel we know, or malformed
     }
     handleDecodedPacket(decoded, rssi, snr);
+}
+
+void MeshtasticWorker::maybeRelay(const std::vector<std::uint8_t>& frame) {
+    if (!cardmesh::mesh::deviceRoleRelays(settings_.deviceRole)) {
+        return;  // plain Client: never relays, only ever sends its own traffic
+    }
+
+    PacketHeader header;
+    if (!cardmesh::mesh::peekHeader(frame.data(), frame.size(), header)) {
+        return;
+    }
+    if (header.from == settings_.loraNodeNum) {
+        return;  // our own packet, heard echoing back via another relay
+    }
+    if (header.hopLimit() == 0) {
+        return;  // already exhausted -- this node is the last hop, don't relay further
+    }
+
+    const auto dedupKey = std::make_pair(header.from, header.id);
+    if (std::find(recentlyRelayed_.begin(), recentlyRelayed_.end(), dedupKey) != recentlyRelayed_.end()) {
+        return;  // already relayed this exact packet -- avoid flood loops
+    }
+    recentlyRelayed_.push_back(dedupKey);
+    if (recentlyRelayed_.size() > kRelayHistorySize) {
+        recentlyRelayed_.pop_front();
+    }
+
+    std::vector<std::uint8_t> relayFrame = frame;
+    cardmesh::mesh::prepareRelayFrame(relayFrame, settings_.loraNodeNum);
+
+    // Real Meshtastic waits out a short randomized contention window before
+    // relaying, so two nodes that both heard the original don't transmit
+    // their relay at the same instant -- this is a simplified fixed-range
+    // approximation of that (real firmware scales it from SNR), not a full
+    // CSMA implementation.
+    std::this_thread::sleep_for(std::chrono::milliseconds(20 + (randomU32() % 180)));
+
+    radio_.send(relayFrame.data(), relayFrame.size());
+    radio_.startReceive();
 }
 
 void MeshtasticWorker::publishNodesSnapshot() {

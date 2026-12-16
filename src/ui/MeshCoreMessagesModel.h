@@ -27,6 +27,13 @@ struct MeshCoreNodeEntry {
     std::int64_t lastHeardAt = 0;
     float rssi = 0.0f;
     float snr = 0.0f;
+    // From the sender's own advert app-data (see mesh::decodeMeshCoreAdvert)
+    // -- a manually-entered fixed position on their end, same no-GPS
+    // caveat as this device's own fixedPositionEnabled. false/0/0 if their
+    // advert never set the lat/lon flag.
+    bool hasPosition = false;
+    double latitude = 0.0;
+    double longitude = 0.0;
 };
 
 // Shared state written by MeshCoreWorker (background thread) and read by

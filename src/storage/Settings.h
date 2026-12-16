@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "mesh/DeviceRole.h"
 #include "mesh/LoraRegions.h"
 #include "mesh/ModemPresets.h"
 
@@ -22,6 +23,19 @@ namespace cardmesh::storage {
 struct MeshCoreContact {
     std::string name;
     std::string publicKeyHex;
+};
+
+// A MeshCore group channel CardMesh knows the secret for, beyond the
+// always-known "Public" channel (see mesh::kMeshCorePublicChannelSecret) --
+// the real-world equivalent of scanning/entering a shared channel's QR
+// code on a phone-paired Heltec V4's companion app. There's no
+// MeshMonitor-equivalent server to pull these from (unlike Meshtastic's
+// channels, fed from MeshMonitor's REST API), so this is manual entry only
+// (`cardmesh --meshcore-channel add <name> <secretHex>`, secretHex being
+// the 16-byte channel secret, hex-encoded).
+struct MeshCoreChannelConfig {
+    std::string name;
+    std::string secretHex;
 };
 
 struct AppSettings {
@@ -138,6 +152,18 @@ struct AppSettings {
     // Empty by default -- CardMesh ships knowing no contacts, same as a
     // fresh real device.
     std::vector<MeshCoreContact> meshCoreContacts;
+
+    // Known MeshCore group channels beyond "Public" (see
+    // MeshCoreChannelConfig above). Empty by default -- MeshCoreWorker
+    // always adds "Public" itself regardless of this list.
+    std::vector<MeshCoreChannelConfig> meshCoreChannels;
+
+    // This node's role in the mesh, shared by both direct backends (one
+    // physical radio, one relay policy) -- see mesh::DeviceRole. Defaults
+    // to Client, matching CardMesh's only behavior before this setting
+    // existed: it never relayed anything it received, only ever sent its
+    // own originated packets.
+    cardmesh::mesh::DeviceRole deviceRole = cardmesh::mesh::DeviceRole::Client;
 
     // Which screen the app lands on after the boot splash: false (default)
     // is the Home icon grid (Meshtastic/MeshCore/MeshMonitor tiles), true

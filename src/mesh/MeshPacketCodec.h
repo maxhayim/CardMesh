@@ -59,4 +59,20 @@ struct DecodedPacket {
 bool decodePacket(const std::uint8_t* frame, std::size_t length, const std::vector<KnownChannel>& candidates,
                    DecodedPacket& out);
 
+// Reads just the 16-byte header, without needing to know (or decrypt) the
+// channel. Flood-relay decisions happen at this level -- real Meshtastic
+// routers relay packets for channels they can't decrypt, since the header
+// (to/from/id/hopLimit) is always cleartext. Returns false if `frame` is
+// shorter than a header.
+bool peekHeader(const std::uint8_t* frame, std::size_t length, PacketHeader& out);
+
+// Rewrites a received frame's header in place for flood-relay: decrements
+// hopLimit by one and stamps relayNode with the relaying node's own last
+// byte, matching real Meshtastic's RadioInterface::perhapsRelay (a
+// best-effort hint for downstream nodes' "last hop" display -- the 32-bit
+// `from` field is untouched, so the original sender is still correctly
+// identified). Caller must have already confirmed hopLimit() > 0 before
+// calling -- this does not itself refuse to underflow a zero hop limit.
+void prepareRelayFrame(std::vector<std::uint8_t>& frame, std::uint32_t relayingNodeNum);
+
 }  // namespace cardmesh::mesh
