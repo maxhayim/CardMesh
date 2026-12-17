@@ -41,8 +41,6 @@ It talks to the mesh two ways: relayed through a MeshMonitor server (any of Mesh
 - A shared **Map** screen (real OpenStreetMap tiles) showing node positions from all three sources at once.
 - Self-update: checks GitHub Releases on startup (or on demand) and can install a newer `.deb`.
 
-**What's confirmed vs. not on real hardware:** this repository cross-compiles cleanly for arm64 and the real UI code renders correctly under the host-native screenshot tool and the desktop LVGL simulator. See [`docs/DEVICE_BUILD.md`](docs/DEVICE_BUILD.md) for exactly what has and hasn't been exercised on physical CardputerZero hardware — don't assume everything below it has been.
-
 **Repository:** `maxhayim/CardMesh` (public, renamed from `cardmeshformeshmonitor` — old links redirect)
 
 Licensing is [MIT](LICENSE). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to contribute, [`AGENTS.md`](AGENTS.md) for architecture/conventions (including for AI coding agents), and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) / [`SECURITY.md`](SECURITY.md) for the rest of the project's community policies.
