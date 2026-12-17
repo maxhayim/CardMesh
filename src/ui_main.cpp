@@ -386,7 +386,8 @@ bool sendOverMeshtastic(cardmesh::storage::AppSettings& settings, const std::str
 bool sendOverMeshCore(cardmesh::storage::AppSettings& settings, const std::string& text) {
     using namespace std::chrono_literals;
     cardmesh::ui::MeshCoreMessagesModel messages;
-    cardmesh::ui::MeshCoreWorker worker(settings, messages);
+    cardmesh::ui::MapModel mapModel;
+    cardmesh::ui::MeshCoreWorker worker(settings, messages, mapModel);
     worker.setSuppressAdvert(true);
     worker.start();
 
@@ -461,7 +462,8 @@ bool sendOverMeshCore(cardmesh::storage::AppSettings& settings, const std::strin
 bool sendMeshCoreAdvert(cardmesh::storage::AppSettings& settings) {
     using namespace std::chrono_literals;
     cardmesh::ui::MeshCoreMessagesModel messages;
-    cardmesh::ui::MeshCoreWorker worker(settings, messages);
+    cardmesh::ui::MapModel mapModel;
+    cardmesh::ui::MeshCoreWorker worker(settings, messages, mapModel);
     worker.start();
 
     bool ready = false;
@@ -506,7 +508,8 @@ bool sendMeshCoreAdvert(cardmesh::storage::AppSettings& settings) {
 bool sendMeshCoreDirect(cardmesh::storage::AppSettings& settings, const std::string& contactName, const std::string& text) {
     using namespace std::chrono_literals;
     cardmesh::ui::MeshCoreMessagesModel messages;
-    cardmesh::ui::MeshCoreWorker worker(settings, messages);
+    cardmesh::ui::MapModel mapModel;
+    cardmesh::ui::MeshCoreWorker worker(settings, messages, mapModel);
     worker.setSuppressAdvert(true);
     worker.start();
 
@@ -707,7 +710,7 @@ int main(int argc, char** argv) {
     // MeshtasticWorker (incompatible RF configs, so only one may own it at
     // a time) -- it starts only when the MeshCore screen is opened, and the
     // Dashboard loop below swaps ownership on entry/exit of that screen.
-    cardmesh::ui::MeshCoreWorker meshCoreWorker(mutableSettings, meshCoreMessagesModel);
+    cardmesh::ui::MeshCoreWorker meshCoreWorker(mutableSettings, meshCoreMessagesModel, mapModel);
 
     cardmesh::ui::NetworkWorker worker(*settings, model, mapModel, relayMessagesModel);
     // Feeds MeshMonitor's own channel list (and each channel's base64 PSK,

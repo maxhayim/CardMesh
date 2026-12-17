@@ -198,8 +198,8 @@ std::uint32_t relayJitterMs() {
 
 }  // namespace
 
-MeshCoreWorker::MeshCoreWorker(storage::AppSettings& settings, MeshCoreMessagesModel& messages)
-    : settings_(settings), messages_(messages) {
+MeshCoreWorker::MeshCoreWorker(storage::AppSettings& settings, MeshCoreMessagesModel& messages, MapModel& mapModel)
+    : settings_(settings), messages_(messages), mapModel_(mapModel) {
     channels_.push_back(makePublicChannel());
 }
 
@@ -536,6 +536,22 @@ void MeshCoreWorker::pollIncoming() {
         node.latitude = advert.latitude;
         node.longitude = advert.longitude;
         publishNodesSnapshot();
+
+        if (advert.hasPosition) {
+            MapNodeEntry entry;
+            entry.id = advert.name;
+            entry.name = advert.name;
+            entry.latitude = advert.latitude;
+            entry.longitude = advert.longitude;
+            heardPositions_[advert.name] = entry;
+
+            std::vector<MapNodeEntry> current;
+            current.reserve(heardPositions_.size());
+            for (const auto& [name, nodeEntry] : heardPositions_) {
+                current.push_back(nodeEntry);
+            }
+            mapModel_.replaceSourceNodes(MapNodeSource::DirectMeshCore, std::move(current));
+        }
         return;
     }
     if (raw.payloadType() == cardmesh::mesh::kMeshCorePayloadTypeTxtMsg) {

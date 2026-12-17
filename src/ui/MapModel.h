@@ -7,11 +7,12 @@
 
 namespace cardmesh::ui {
 
-// Which worker last reported a node. Both NetworkWorker (MeshMonitor REST)
-// and MeshtasticWorker (direct LoRa) write into the same MapModel for a
-// unified map, even though their message lists stay separate -- this tags
-// each entry so one worker's refresh never clobbers the other's nodes.
-enum class MapNodeSource { MeshMonitor, DirectLora };
+// Which worker last reported a node. NetworkWorker (MeshMonitor REST),
+// MeshtasticWorker (direct LoRa), and MeshCoreWorker (direct MeshCore) all
+// write into the same MapModel for a unified map, even though their
+// message lists stay separate -- this tags each entry so one worker's
+// refresh never clobbers another's nodes.
+enum class MapNodeSource { MeshMonitor, DirectLora, DirectMeshCore };
 
 struct MapNodeEntry {
     std::string id;

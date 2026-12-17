@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "MapModel.h"
 #include "MeshCoreMessagesModel.h"
 #include "lora/LoraRadio.h"
 #include "mesh/MeshCoreCrypto.h"
@@ -28,7 +29,7 @@ namespace cardmesh::ui {
 // manual toggle, stopping whichever is running before starting the other.
 class MeshCoreWorker {
 public:
-    MeshCoreWorker(storage::AppSettings& settings, MeshCoreMessagesModel& messages);
+    MeshCoreWorker(storage::AppSettings& settings, MeshCoreMessagesModel& messages, MapModel& mapModel);
     ~MeshCoreWorker();
 
     MeshCoreWorker(const MeshCoreWorker&) = delete;
@@ -132,9 +133,16 @@ private:
 
     storage::AppSettings& settings_;
     MeshCoreMessagesModel& messages_;
+    MapModel& mapModel_;
 
     std::map<std::string, MeshCoreNodeEntry> heardSenders_;  // worker-thread-only; published to messages_.nodes
     void publishNodesSnapshot();
+
+    // Senders with a known position, keyed by advert name (MeshCore's
+    // identity has no map-friendly numeric id the way Meshtastic's
+    // nodeNum is) -- republished to mapModel_ on every advert carrying a
+    // position, same pattern as MeshtasticWorker::heardPositions_.
+    std::map<std::string, MapNodeEntry> heardPositions_;
 
     // Bounded FIFO of dedup hashes (see maybeRelay/rememberSentForDedup) --
     // worker-thread-only, same as heardSenders_ above.

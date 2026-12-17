@@ -64,16 +64,37 @@ that changed are marked, everything else is as of the original build date.
 
 | Feature | Meshtastic | MeshCore | Notes |
 |---|---|---|---|
-| Device metrics (battery/voltage/uptime) send | 🟡 _(v0.3.20)_ | ❌ | Meshtastic now broadcasts battery % and uptime every 30 min (`MeshtasticWorker::sendTelemetry`); voltage and channel-utilization/air-util aren't sent since there's no real source for them. MeshCore side not implemented. |
+| Device metrics (battery/voltage/uptime) send | 🟡 _(v0.3.20)_ | — | Meshtastic now broadcasts battery % and uptime every 30 min (`MeshtasticWorker::sendTelemetry`); voltage and channel-utilization/air-util aren't sent since there's no real source for them. MeshCore has no equivalent broadcast concept — see the note below. |
 | Environment telemetry (temp/humidity/etc.) | ❌ | ❌ | Not implemented — no sensor exists on this hardware to source it from. |
-| Telemetry receive/display | 🟡 _(v0.3.20)_ | ❌ | Meshtastic now decodes incoming telemetry and shows battery % in the Nodes view (`heardNodes_[...].batteryPercent`). MeshMonitor's REST telemetry path is separate and unaffected. MeshCore direct still not implemented. |
+| Telemetry receive/display | 🟡 _(v0.3.20)_ | — | Meshtastic now decodes incoming telemetry and shows battery % in the Nodes view (`heardNodes_[...].batteryPercent`). MeshMonitor's REST telemetry path is separate and unaffected. See the note below for why MeshCore has no equivalent. |
 | Telemetry module config (intervals) | ❌ | ⬜ | No module-config concept at all (see Modules). |
+
+**Why MeshCore telemetry is marked "—" rather than "❌ (TODO)":** verified against
+`meshcore-dev/MeshCore`'s actual source (`src/Packet.h`, `examples/simple_sensor/SensorMesh.cpp`,
+`src/helpers/ClientACL.h`) — real MeshCore telemetry is not a Meshtastic-style open
+broadcast. It's a `PAYLOAD_TYPE_REQ`/`PAYLOAD_TYPE_RESPONSE` exchange (`REQ_TYPE_GET_TELEMETRY_DATA
+= 0x03`, Cayenne-LPP-encoded response), encrypted with the same per-contact ECDH
+shared secret CardMesh already uses for direct text (`encodeMeshCoreDirectText`'s
+scheme — confirmed from the source to be the *same* framing used for REQ/RESPONSE,
+not something new to build). The actual blocker isn't the wire format, which is now
+verified and reusable: it's that the real firmware only answers a `GET_TELEMETRY_DATA`
+request from a sender already in that node's **ACL** (access control list), populated
+via a password-based login handshake (`PAYLOAD_TYPE_ANON_REQ`, admin/read-only/guest
+passwords) — this is firmware a *repeater/room-server* runs, not a plain client, and
+the request belongs to the same admin/login category as "Session passkey / admin
+channel" in "Not applicable to CardMesh's architecture" above, which the user
+confirmed (2026-12-17) is handled via MeshMonitor, not CardMesh. Building the
+REQ/RESPONSE codec without the login/ACL machinery behind it would produce something
+that compiles and passes a unit test but can never actually complete an exchange with
+a real node — exactly the "nonfunctional interface element" the project's standing
+mandate rules out. Resolved as out of scope, same as remote administration, not a
+backlog item.
 
 ## Positioning
 
 | Feature | Meshtastic | MeshCore | Notes |
 |---|---|---|---|
-| Receive others' position (map) | ✅ `decodePosition`, feeds `MapScreen` | 🟡 _(v0.3.21)_ | Meshtastic feeds the shared `MapScreen`. MeshCore now decodes a sender's advertised lat/lon (`decodeMeshCoreAdvert`'s `ADV_LATLON_MASK` handling) and shows it in the Nodes view, but doesn't yet feed `MapScreen` -- that needs plumbing a `MapModel&` through `MeshCoreWorker`'s constructor, a bigger structural change not done this round. |
+| Receive others' position (map) | ✅ `decodePosition`, feeds `MapScreen` | ✅ _(v0.3.21)_ | Both now feed the shared `MapScreen`. MeshCore decodes a sender's advertised lat/lon (`decodeMeshCoreAdvert`'s `ADV_LATLON_MASK` handling) and pushes it into `MapModel` (new `MapNodeSource::DirectMeshCore`, `MeshCoreWorker::mapModel_`) alongside showing it in the Nodes view. |
 | Broadcast own GPS position | ❌ | ❌ | No GPS hardware on this device — see Fixed position below for what shipped instead. |
 | Fixed position | 🟡 _(v0.3.20)_ | 🟡 _(v0.3.21)_ | Meshtastic broadcasts a manually-entered lat/lon as its own Position message (`MeshtasticWorker::sendPosition`). MeshCore rides the same `fixedLatitude`/`fixedLongitude`/`fixedPositionEnabled` settings along in its identity advert instead (`encodeMeshCoreAdvert`'s `hasPosition` param, real firmware's `ADV_LATLON_MASK`) -- one physical device, one location. Both off by default. |
 | Smart position (broadcast on movement) | ⬜ | ⬜ | N/A — no GPS/movement source exists to trigger it; fixed position above is the applicable substitute. |
@@ -139,21 +160,25 @@ and (b) how self-contained the fix is:
    rebroadcasts other nodes' packets now.
 5. ~~**Own-position broadcasting**~~ — done, v0.3.20 (Meshtastic, its own
    Position message) and v0.3.21 (MeshCore, riding along in its advert).
-   Receive-and-display done for both; feeding MeshCore's position into the
-   shared map is the one piece left (needs a `MapModel&` plumbed through
-   `MeshCoreWorker`'s constructor).
+   Receive-and-display done for both, now including the shared map for
+   MeshCore too (`MapNodeSource::DirectMeshCore`, done 2026-12-17).
 6. ~~**Telemetry send/receive on direct radio**~~ — done, v0.3.20, for
-   Meshtastic (battery % and uptime). MeshCore's real telemetry protocol
-   (a REQ/RESPONSE exchange with Cayenne LPP data) was researched but not
-   implemented -- the LPP encoding and permission-mask handling couldn't be
-   verified against real firmware source in the time available, and
-   shipping a guessed wire format risks sending malformed data to a real
-   querying node. Left undone rather than faked.
+   Meshtastic (battery % and uptime). MeshCore's real protocol was fully
+   verified against upstream source 2026-12-17 (see the note under
+   Telemetry above) and turned out to be architecturally the same thing as
+   remote administration: an ACL/login-gated REQ/RESPONSE exchange a
+   repeater/room-server answers, not something a plain client broadcasts
+   or can usefully request without also building the login/ACL machinery.
+   Resolved as out of scope (see item 7), not left undone for lack of
+   effort.
 7. ~~**Remote administration / modules**~~ — not a gap: confirmed with the
    user 2026-12-17 that this is handled through MeshMonitor, not CardMesh
-   (see "Not applicable to CardMesh's architecture" above). Removed from
-   the backlog.
+   (see "Not applicable to CardMesh's architecture" above). MeshCore
+   telemetry (item 6) turned out to belong to this same category once its
+   real ACL/login dependency was verified against source. Removed from the
+   backlog.
 
-**What's actually left:** MeshCore's position-on-map plumbing (small,
-well-scoped); MeshCore telemetry (needs real-firmware verification first).
+**What's actually left:** nothing in this matrix remains open. Everything
+is either done, or explicitly and verifiably out of scope for CardMesh's
+architecture.
 Everything else in this matrix is either done or explicitly out of scope.

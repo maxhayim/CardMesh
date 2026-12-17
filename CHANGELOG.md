@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.22] - 2026-12-17
+
+### Added (0.3.22)
+
+- **MeshCore position now feeds the shared map**: a sender's advertised
+  lat/lon (already decoded since v0.3.21) is pushed into `MapModel` as a
+  new `MapNodeSource::DirectMeshCore`, so `MapScreen` shows both direct
+  Meshtastic and direct MeshCore nodes alongside MeshMonitor's.
+
+### Fixed (0.3.22)
+
+- CI's `Release` workflow has been failing on every tagged release since
+  at least v0.3.8 (confirmed via run history) with "Resource not
+  accessible by integration" when attaching its build artifact to the
+  GitHub release -- missing `permissions: contents: write`, so it
+  inherited the repo's read-only default token permissions. This never
+  blocked real releases (the arm64 `.deb` users actually install is built
+  and uploaded manually each time), but the CI-produced x86_64 validation
+  tarball had never once actually landed on a release page.
+
+### Resolved as out of scope (0.3.22)
+
+- **MeshCore telemetry**: verified against `meshcore-dev/MeshCore`'s
+  actual source this round. The wire format (`PAYLOAD_TYPE_REQ`/
+  `PAYLOAD_TYPE_RESPONSE`, Cayenne LPP) turned out to reuse the same
+  per-contact encryption CardMesh already has for direct text, so that
+  part was never really the blocker. The real one: real firmware only
+  answers a telemetry request from a sender already in that node's ACL,
+  enrolled via a password-based admin/login handshake -- repeater/room-
+  server firmware, not something a plain client node exposes or usefully
+  queries peer-to-peer. This is the same category as remote
+  administration, which the user confirmed is handled through MeshMonitor
+  rather than CardMesh. See `docs/HELTEC_V4_PARITY_MATRIX.md`.
+
 ## [0.3.21] - 2026-12-16
 
 ### Added (0.3.21)
