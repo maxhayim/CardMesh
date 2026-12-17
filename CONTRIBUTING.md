@@ -11,7 +11,7 @@ Thank you for your interest in contributing to CardMesh! We welcome contribution
 ## Code Style
 
 - Target **C++17**, matching the existing codebase.
-- Keep networking (`HttpClient`), the MeshMonitor API layer (`MeshMonitorClient`), storage (`Settings`, `Database`), and UI cleanly separated — see the "Application Layers" section of the README.
+- Keep networking (`HttpClient`), the MeshMonitor API layer (`MeshMonitorClient`), storage (`Settings`, `Database`), and UI cleanly separated — see [`AGENTS.md`](AGENTS.md)'s "Architecture rules" section.
 - Do not parse raw MeshMonitor JSON inside UI screens; parse it in `src/models/` and consume typed models instead.
 - Never fabricate a value MeshMonitor didn't provide (e.g. missing RSSI/SNR/battery) — leave it unset (`std::optional`) rather than defaulting to `0`.
 - Keep things simple (KISS principle); add comments only where the *why* isn't obvious from the code.
