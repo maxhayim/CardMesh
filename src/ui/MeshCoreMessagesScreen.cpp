@@ -63,9 +63,10 @@ std::string formatAgo(std::int64_t seconds) {
 }
 
 std::string formatNodeRow(const MeshCoreNodeEntry& node, std::int64_t now) {
-    char line[96];
-    std::snprintf(line, sizeof(line), "%s  %s ago  %.0fdBm", node.senderName.c_str(),
-                  formatAgo(now - node.lastHeardAt).c_str(), static_cast<double>(node.rssi));
+    char line[104];
+    std::snprintf(line, sizeof(line), "%s  %s ago  %.0fdBm%s", node.senderName.c_str(),
+                  formatAgo(now - node.lastHeardAt).c_str(), static_cast<double>(node.rssi),
+                  node.hasPosition ? " [pos]" : "");
     return line;
 }
 
@@ -176,6 +177,22 @@ void MeshCoreMessagesScreen::prevView() { nextView(); }
 
 void MeshCoreMessagesScreen::refresh() {
     statusRow_->refresh();
+    // Radio-ready/not-ready text (statusLabel_) is read from the model
+    // regardless of which view is showing -- previously this only
+    // happened inside refreshChat(), so opening straight into Nodes left
+    // it stuck on "MESHCORE: STARTING" forever even after the radio
+    // became ready, until the user happened to visit Chat.
+    {
+        std::string statusMessage;
+        {
+            std::lock_guard<std::mutex> lock(model_.mutex);
+            statusMessage = model_.statusMessage;
+        }
+        if (statusMessage != lastStatusMessage_) {
+            lv_label_set_text(statusLabel_, statusMessage.c_str());
+            lastStatusMessage_ = statusMessage;
+        }
+    }
     if (viewMode_ == MeshCoreViewMode::Nodes) {
         refreshNodes();
         return;
@@ -185,21 +202,14 @@ void MeshCoreMessagesScreen::refresh() {
 
 void MeshCoreMessagesScreen::refreshChat() {
     std::size_t count;
-    std::string statusMessage;
     std::vector<MeshCoreMessageEntry> newEntries;
 
     {
         std::lock_guard<std::mutex> lock(model_.mutex);
         count = model_.messages.size();
-        statusMessage = model_.statusMessage;
         if (count > lastRenderedCount_) {
             newEntries.assign(model_.messages.begin() + static_cast<long>(lastRenderedCount_), model_.messages.end());
         }
-    }
-
-    if (statusMessage != lastStatusMessage_) {
-        lv_label_set_text(statusLabel_, statusMessage.c_str());
-        lastStatusMessage_ = statusMessage;
     }
 
     if (newEntries.empty()) {

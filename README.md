@@ -389,20 +389,23 @@ Architecture: arm64
 
 ## Screenshots
 
-AppStore screenshots should be captured at the CardputerZero native resolution:
+AppStore screenshots are captured at the CardputerZero native resolution:
 
 ```text
 320 × 170
 ```
 
-The three below are the current Dashboard and Map screens, host-rendered at
-320×170 from the real `DashboardScreen`/`MapScreen` code (`tools/screenshot/`)
-— not mockups, but also not captures from real CardputerZero hardware or the
-online emulator. The map is a real OpenStreetMap tile fetch (mock is only
-the node positions). See [`docs/DEVICE_BUILD.md`](docs/DEVICE_BUILD.md) for
-what that does and doesn't confirm.
+All screenshots below are host-rendered at 320×170 from the real screen
+code (`tools/screenshot/`) — not mockups, but also not captures from real
+CardputerZero hardware or the online emulator. The map is a real
+OpenStreetMap tile fetch (mock is only the node positions). Settings
+screens use placeholder names, not a real device's configuration. See
+[`docs/DEVICE_BUILD.md`](docs/DEVICE_BUILD.md) for what this does and
+doesn't confirm. Updated for v0.3.22.
 
 <p align="center">
+  <img src="screenshots/home.png" alt="CardMesh Home screen, icon grid" width="320">
+  &nbsp;&nbsp;
   <img src="screenshots/dashboard.png" alt="CardMesh Dashboard, connected" width="320">
   &nbsp;&nbsp;
   <img src="screenshots/dashboard-offline.png" alt="CardMesh Dashboard, server unreachable" width="320">
@@ -410,14 +413,29 @@ what that does and doesn't confirm.
   <img src="screenshots/map.png" alt="CardMesh Map screen with node markers" width="320">
 </p>
 
-Recommended screenshots for the first release:
+<p align="center">
+  <img src="screenshots/meshtastic-chat.png" alt="CardMesh Meshtastic direct chat" width="320">
+  &nbsp;&nbsp;
+  <img src="screenshots/meshtastic-channels.png" alt="CardMesh Meshtastic channels view" width="320">
+  &nbsp;&nbsp;
+  <img src="screenshots/meshtastic-nodes.png" alt="CardMesh Meshtastic nodes view" width="320">
+</p>
 
-1. Dashboard
-2. Channels
-3. Channel Chat
-4. Nodes
-5. Node Details
-6. Sources
+<p align="center">
+  <img src="screenshots/meshcore-chat.png" alt="CardMesh MeshCore direct chat" width="320">
+  &nbsp;&nbsp;
+  <img src="screenshots/meshcore-nodes.png" alt="CardMesh MeshCore nodes view" width="320">
+  &nbsp;&nbsp;
+  <img src="screenshots/meshmonitor-chat.png" alt="CardMesh MeshMonitor remote chat" width="320">
+</p>
+
+<p align="center">
+  <img src="screenshots/settings.png" alt="CardMesh General settings" width="320">
+  &nbsp;&nbsp;
+  <img src="screenshots/settings-meshtastic.png" alt="CardMesh Meshtastic settings, including device role" width="320">
+  &nbsp;&nbsp;
+  <img src="screenshots/settings-meshcore.png" alt="CardMesh MeshCore settings" width="320">
+</p>
 
 ## Required Development Cycle
 

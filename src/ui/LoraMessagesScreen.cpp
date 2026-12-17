@@ -277,6 +277,22 @@ void LoraMessagesScreen::prevView() {
 
 void LoraMessagesScreen::refresh() {
     statusRow_->refresh();
+    // Radio-ready/not-ready text (statusLabel_) is read from the model
+    // regardless of which view is showing -- previously this only
+    // happened inside refreshChat(), so opening straight into Channels or
+    // Nodes left it stuck on "LORA: STARTING" forever even after the
+    // radio became ready, until the user happened to visit Chat.
+    {
+        std::string statusMessage;
+        {
+            std::lock_guard<std::mutex> lock(model_.mutex);
+            statusMessage = model_.statusMessage;
+        }
+        if (statusMessage != lastStatusMessage_) {
+            lv_label_set_text(statusLabel_, statusMessage.c_str());
+            lastStatusMessage_ = statusMessage;
+        }
+    }
     switch (viewMode_) {
         case LoraViewMode::Chat:
             refreshChat();
@@ -292,21 +308,14 @@ void LoraMessagesScreen::refresh() {
 
 void LoraMessagesScreen::refreshChat() {
     std::size_t count;
-    std::string statusMessage;
     std::vector<LoraMessageEntry> newEntries;
 
     {
         std::lock_guard<std::mutex> lock(model_.mutex);
         count = model_.messages.size();
-        statusMessage = model_.statusMessage;
         if (count > lastRenderedCount_) {
             newEntries.assign(model_.messages.begin() + static_cast<long>(lastRenderedCount_), model_.messages.end());
         }
-    }
-
-    if (statusMessage != lastStatusMessage_) {
-        lv_label_set_text(statusLabel_, statusMessage.c_str());
-        lastStatusMessage_ = statusMessage;
     }
 
     if (newEntries.empty()) {

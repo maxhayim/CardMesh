@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.3.23] - 2026-12-17
+
+### Fixed (0.3.23)
+
+- `LoraMessagesScreen` and `MeshCoreMessagesScreen` only updated their
+  "STARTING"/"READY" radio-status label from inside their Chat view's
+  refresh path. Opening straight into Channels or Nodes (e.g. right after
+  switching tabs) left the label stuck on "STARTING" forever, even once
+  the radio was actually ready, until the user happened to visit Chat.
+  Found while regenerating screenshots for this release. The status label
+  now updates on every `refresh()` regardless of which view is showing.
+- `MeshCoreMessagesScreen`'s Nodes view never rendered the `[pos]` badge
+  for senders with a known position (`MeshCoreNodeEntry::hasPosition`,
+  added in v0.3.21) -- the field was populated but nothing displayed it.
+  Now mirrors `LoraMessagesScreen`'s existing `[pos]` badge.
+
+### Changed (0.3.23)
+
+- Refreshed every app screenshot in `screenshots/` and
+  `assets/branding/screenshots/` to reflect the current UI (device role,
+  MeshCore channels/position, the fixes above) instead of the stale
+  v0.1.0-era set. Screenshot fixtures (`tools/screenshot/main.cpp`) no
+  longer use the developer's real name/device name as placeholder data,
+  and the Settings screenshot's version string is now read from
+  `Version.h` instead of a hand-typed literal that had drifted stale.
+
 ## [0.3.22] - 2026-12-17
 
 ### Added (0.3.22)

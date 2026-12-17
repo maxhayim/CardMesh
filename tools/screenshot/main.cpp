@@ -23,6 +23,7 @@
 
 #include "lvgl.h"
 
+#include "Version.h"
 #include "map/TileFetcher.h"
 #include "storage/Settings.h"
 #include "ui/DashboardModel.h"
@@ -167,11 +168,11 @@ void renderSettings(lv_display_t* disp, int tabIndex, int moveDownSteps = 0) {
     settings.tileServerTemplate = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
     settings.loraNodeNum = 0xA1B2C3D4;
     settings.ownerShortName = "CP0M";
-    settings.ownerLongName = "Max's CardputerZero";
-    settings.meshCoreDeviceName = "Max's MeshCore Node";
+    settings.ownerLongName = "CardputerZero";
+    settings.meshCoreDeviceName = "CardputerZero MeshCore";
 
     cardmesh::ui::SettingsScreen settingsScreen;
-    settingsScreen.setVersionText("0.3.2");
+    settingsScreen.setVersionText(cardmesh::kVersion);
     settingsScreen.setUpdateStatusText("Up to date");
     settingsScreen.setMeshtasticStatusText("Active");
     settingsScreen.setMeshCoreStatusText("Inactive");
@@ -344,8 +345,8 @@ void renderMeshCoreMessagesNodes(lv_display_t* disp) {
         model.radioReady = true;
         model.statusMessage = "MESHCORE: READY";
         model.nodes = {
-            {"Repeater1", now - 30, -92.0f, 7.5f},
-            {"Repeater2", now - 5400, -104.0f, 2.0f},
+            {"Repeater1", now - 30, -92.0f, 7.5f, true, 25.7617, -80.1918},
+            {"Repeater2", now - 5400, -104.0f, 2.0f, false, 0.0, 0.0},
         };
     }
 

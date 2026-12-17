@@ -1,6 +1,6 @@
 {
   "package_name": "cardmesh",
-  "version": "0.3.22",
+  "version": "0.3.23",
   "app_name": "CardMesh",
   "bin_name": "cardmesh",
   "description": "CardMesh is a keyboard-first pocket client for MeshMonitor, Meshtastic, and MeshCore, built for the M5Stack CardputerZero — the first CardputerZero client targeting all three. Talks to a MeshMonitor server over REST, and drives the onboard LoRa hat directly for both Meshtastic and MeshCore protocols (one at a time -- they share the single physical radio).",
@@ -9,7 +9,14 @@
     "summary": "Pocket client for Meshtastic and MeshCore LoRa Mesh and MeshMonitor remotely.",
     "description": "CardMesh is a keyboard-first pocket client for Meshtastic and MeshCore LoRa mesh networks, and MeshMonitor remotely -- the first CardputerZero app for Meshtastic and MeshCore. It talks directly to Meshtastic and MeshCore over the onboard LoRa hat (one at a time -- they share the single physical radio, switched with a tap), and to MeshMonitor over REST. An icon-grid Home screen gets you into any of the three; each has its own channel picker and chat view.",
     "categories": ["Radio & Comms", "Hardware & IoT"],
-    "screenshots": ["assets/branding/screenshots/direct-lora-chat.png"],
+    "screenshots": [
+      "assets/branding/screenshots/home.png",
+      "assets/branding/screenshots/dashboard.png",
+      "assets/branding/screenshots/direct-lora-chat.png",
+      "assets/branding/screenshots/meshcore-chat.png",
+      "assets/branding/screenshots/map.png",
+      "assets/branding/screenshots/settings-meshtastic.png"
+    ],
     "icon": "assets/branding/storeIcon.png",
     "license": "MIT",
     "source_repo": "https://github.com/maxhayim/CardMesh",
