@@ -89,25 +89,6 @@ that changed are marked, everything else is as of the original build date.
 | Meshtastic direct (1:1) messaging | ✅ _(v0.3.20)_ | — | `MeshtasticWorker::sendDirectText`; Nodes view is a real picker (F/X moves, Enter starts a DM). Confirmed working on real hardware by a GitHub reporter (#7). |
 | MeshCore direct (1:1) contact messaging | — | ✅ | `sendDirectText`/`meshCoreContacts`/`decodeMeshCoreDirectText` — this was the original gap that triggered the whole mandate; it's done. |
 
-## Modules
-
-| Feature | Meshtastic | MeshCore | Notes |
-|---|---|---|---|
-| MQTT bridge | ❌ | ⬜ | Not implemented (note: MeshMonitor's own MQTT usage, if any, is server-side and unrelated to this device acting as an MQTT client itself). |
-| Serial module | ❌ | ⬜ | N/A-ish — CardMesh isn't exposing a UART passthrough. |
-| External Notification | ❌ | ⬜ | Not implemented. |
-| Store & Forward | ❌ | ⬜ | Not implemented. |
-| Range Test | ❌ | ⬜ | Not implemented. |
-| Canned Message | ❌ | ⬜ | Not implemented. |
-| Neighbor Info | ❌ | ⬜ | Not implemented — Nodes views show last-heard/RSSI from direct reception, not a real NeighborInfo protocol exchange. |
-
-## Remote administration
-
-| Feature | Meshtastic | MeshCore | Notes |
-|---|---|---|---|
-| Remote config via AdminMessage | ❌ | ⬜ | No `AdminMessage` handling exists — can't configure another node's radio over the mesh, only this device's own `Settings`. |
-| Session passkey / admin channel | ❌ | ⬜ | Not implemented. |
-
 ## Device identity / owner info
 
 | Feature | Meshtastic | MeshCore | Notes |
@@ -126,11 +107,22 @@ via `StatusRow`, unrelated to Meshtastic's `network.proto`), Display config
 (CardMesh has its own fixed UI), Power/sleep config (handled by the
 CardputerZero platform, not firmware-level).
 
+**Modules and remote administration** (MQTT bridge, Store & Forward, Range
+Test, Canned Message, Neighbor Info, remote config via `AdminMessage`,
+session passkey/admin channel) are likewise out of scope by design, not a
+gap: these are server/fleet-administration functions, and MeshMonitor (the
+server CardMesh already talks to over REST for its channel list, see
+Channels above) is where the user actually manages them. CardMesh's job is
+being a lightweight direct-radio chat/nodes/map client on the handheld, not
+re-implementing MeshMonitor's own administrative surface on a 320×170
+keyboard screen. Previously listed as "still not started" backlog items —
+corrected 2026-12-17 once this was confirmed with the user.
+
 ## Suggested priority order
 
-_As of v0.3.21 (2026-12-16):_ items 1, 2, 3, 4, 5, and 6 below are all done
-now (several Meshtastic-only, per the tables above). Only item 7 remains
-untouched.
+_As of v0.3.21 (2026-12-17):_ items 1-6 below are all done (several
+Meshtastic-only, per the tables above). Item 7 turned out not to be a gap
+at all — see its entry below.
 
 Roughly ranked by (a) how core it is to "equivalent radio functionality"
 and (b) how self-contained the fix is:
@@ -157,12 +149,11 @@ and (b) how self-contained the fix is:
    verified against real firmware source in the time available, and
    shipping a guessed wire format risks sending malformed data to a real
    querying node. Left undone rather than faked.
-7. **Remote administration / modules** — still not started, and still the
-   largest, most speculative piece; lowest ratio of mesh-radio value to
-   implementation cost for a handheld terminal use case. No change in
-   assessment.
+7. ~~**Remote administration / modules**~~ — not a gap: confirmed with the
+   user 2026-12-17 that this is handled through MeshMonitor, not CardMesh
+   (see "Not applicable to CardMesh's architecture" above). Removed from
+   the backlog.
 
 **What's actually left:** MeshCore's position-on-map plumbing (small,
-well-scoped); MeshCore telemetry (needs real-firmware verification first);
-(7) remote admin/modules, unchanged as the lowest-priority, most speculative
-remaining item.
+well-scoped); MeshCore telemetry (needs real-firmware verification first).
+Everything else in this matrix is either done or explicitly out of scope.
