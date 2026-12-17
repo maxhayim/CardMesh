@@ -393,6 +393,13 @@ int main(int argc, char** argv) {
     const std::string scenario = argv[1];
     const std::string outPath = argv[2];
 
+#ifdef CARDMESH_LOGO_DIR_DEFAULT
+    // HomeScreen.cpp's logoDir() defaults to the on-device install path,
+    // which doesn't exist on the host -- point it at this repo's real logo
+    // assets instead, unless the caller already set an override.
+    setenv("CARDMESH_LOGO_DIR", CARDMESH_LOGO_DIR_DEFAULT, 0);
+#endif
+
     lv_init();
     lv_lodepng_init();  // needed by DashboardScreen's imgfont and MapScreen's tiles
 
